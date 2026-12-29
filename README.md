@@ -25,20 +25,32 @@ An interactive, projector-first fire safety simulator built for **KidzMash** (ag
 | `E` | Toggle Escape Challenge mode |
 | `M` | Mute / Unmute sound effects |
 
+## Fire Department Training Page (`fire-training.html`)
+
+A dedicated standalone tactical page (`dist/fire-training.html`) built on the same 5-zone structure for company officer and firefighter fire dynamics training (UL FSRI / NFPA 1700):
+
+- **Side A / B / C / D Fireground Orientation** with **Engine 1** staging, routed attack hoseline, and live-switchable **Exterior (Transitional Attack)** & **Interior Hallway Advance** nozzle positions.
+- **Water Impact Physics**:
+  - **Straight Stream vs. Fog Pattern** (deep reach & thermal-layer preservation vs. air entrainment, steam expansion, and hydraulic ventilation).
+  - **Selectable Flow Rate** (`125` / `185` / `250 GPM`) with live gallon tracking and knockdown percentage.
+  - **Steam Conversion**, **Ventilation-Induced Flashover** (`>= 1,100°F`), **Door Control** (choking Side A Entry airflow), **Re-Flash** if water stops before deep-seated fuel is suppressed, and an optional **Victim Tenability** readout.
+- **Training Officer Shortcuts**: `Space` (Run/Pause), `W` (Apply/Shut Down Water), `F` (Straight/Fog), `D` (Door Control), `R` (Reset), `1`–`5` (UL FSRI Presets), `M` (Mute/Unmute).
+
 ## Local Development & Testing
 
 Requires Node.js 20+ (zero `npm install` needed):
 
 ```bash
-# Run physics & scenario unit tests
+# Run physics & scenario unit tests (both KidzMash and FD Training)
 npm test
 
-# Build single-file dist/index.html and dist/fire-flow-simulator.html
+# Build standalone offline HTML bundles:
+#   dist/index.html, dist/fire-flow-simulator.html, and dist/fire-training.html
 npm run build
 ```
 
-Open `dist/fire-flow-simulator.html` directly in any browser (works completely offline over `file://`).
+Open `dist/fire-flow-simulator.html` or `dist/fire-training.html` directly in any browser (works completely offline over `file://`).
 
 ## GitHub Pages Deployment
 
-Pushes to `main` automatically trigger `.github/workflows/deploy-pages.yml`, which runs `npm test`, builds `dist/`, and publishes the site to GitHub Pages.
+Pushes to `main` (or manual workflow runs) trigger `.github/workflows/deploy-pages.yml`, which runs `npm test`, builds `dist/`, and publishes both pages to GitHub Pages.

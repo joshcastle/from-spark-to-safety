@@ -1,0 +1,883 @@
+/* Fireground Water & Flow Path Trainer — Projector-First High-Contrast Tactical Dark UI */
+
+:root {
+  --bg-page: #060b14;
+  --bg-surface: #0d1524;
+  --bg-elevated: #152136;
+  --bg-hover: #1d2d4a;
+  --border-subtle: #22324d;
+  --border-strong: #354b6e;
+
+  --text-primary: #f8fafc;
+  --text-secondary: #cbd5e1;
+  --text-muted: #94a3b8;
+
+  --accent-cyan: #38bdf8;
+  --accent-emerald: #10b981;
+  --accent-amber: #f59e0b;
+  --accent-orange: #f97316;
+  --accent-danger: #ef4444;
+  --accent-hose: #eab308;
+
+  --radius-sm: 8px;
+  --radius-md: 12px;
+  --radius-lg: 14px;
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html,
+body {
+  margin: 0;
+  padding: 0;
+  height: 100%;
+  background: var(--bg-page);
+  color: var(--text-primary);
+  font-family: "Inter", "Segoe UI", system-ui, -apple-system, BlinkMacSystemFont, sans-serif;
+  -webkit-font-smoothing: antialiased;
+}
+
+button {
+  font: inherit;
+  color: inherit;
+  cursor: pointer;
+}
+
+button:focus-visible,
+[role="button"]:focus-visible {
+  outline: 3px solid var(--accent-cyan);
+  outline-offset: 2px;
+}
+
+.hidden {
+  display: none !important;
+}
+
+.app-shell {
+  display: flex;
+  flex-direction: column;
+  height: 100vh;
+  max-height: 100vh;
+  overflow: hidden;
+}
+
+/* Header */
+.app-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 7px 16px;
+  min-height: 54px;
+  background: var(--bg-surface);
+  border-bottom: 1px solid var(--border-subtle);
+  flex-shrink: 0;
+}
+
+.brand {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+
+.brand-mark {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 36px;
+  height: 36px;
+  border-radius: 10px;
+  background: var(--bg-elevated);
+  border: 1px solid var(--border-strong);
+  flex-shrink: 0;
+}
+
+.brand-copy {
+  display: flex;
+  flex-direction: column;
+  line-height: 1.1;
+}
+
+.brand-copy h1 {
+  margin: 0;
+  font-size: 1.14rem;
+  font-weight: 800;
+  letter-spacing: -0.015em;
+  white-space: nowrap;
+}
+
+.brand-sub {
+  font-size: 0.74rem;
+  font-weight: 600;
+  color: var(--text-muted);
+  letter-spacing: 0.02em;
+}
+
+.header-controls {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+}
+
+.btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  height: 36px;
+  padding: 0 13px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--border-strong);
+  background: var(--bg-elevated);
+  font-size: 0.9rem;
+  font-weight: 700;
+  white-space: nowrap;
+  transition: background-color 0.14s ease, transform 0.1s ease;
+}
+
+.btn:hover {
+  background: var(--bg-hover);
+}
+
+.btn:active {
+  transform: translateY(1px);
+}
+
+.btn-primary {
+  background: #059669;
+  border-color: #34d399;
+  color: #ffffff;
+  min-width: 100px;
+}
+
+.btn-primary:hover {
+  background: #047857;
+}
+
+.btn-primary.is-running {
+  background: #d97706;
+  border-color: #fbbf24;
+}
+
+.btn-toggle[aria-pressed="true"] {
+  background: #0c4a6e;
+  border-color: var(--accent-cyan);
+  color: #e0f2fe;
+}
+
+.segmented {
+  display: inline-flex;
+  background: var(--bg-page);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-sm);
+  padding: 2px;
+  height: 36px;
+}
+
+.seg-btn {
+  border: none;
+  background: transparent;
+  color: var(--text-muted);
+  font-weight: 800;
+  font-size: 0.85rem;
+  padding: 0 10px;
+  border-radius: 6px;
+}
+
+.seg-btn.active {
+  background: var(--bg-hover);
+  color: var(--text-primary);
+}
+
+.timer-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  height: 36px;
+  padding: 0 11px;
+  border-radius: var(--radius-sm);
+  background: var(--bg-page);
+  border: 1px solid var(--border-subtle);
+}
+
+.timer-label {
+  font-size: 0.7rem;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  color: var(--text-muted);
+}
+
+.timer-value {
+  font-size: 1rem;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+  min-width: 46px;
+  text-align: right;
+}
+
+/* Main Workspace */
+.workspace {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 362px;
+  gap: 12px;
+  padding: 8px 14px 10px;
+  flex: 1;
+  min-height: 0;
+  overflow: hidden;
+}
+
+/* Left Fireground Stage Column */
+.stage-column {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  min-height: 0;
+  min-width: 0;
+}
+
+.stage-banner {
+  display: flex;
+  align-items: center;
+  padding: 8px 13px;
+  border-radius: var(--radius-md);
+  font-size: 0.92rem;
+  font-weight: 700;
+  line-height: 1.28;
+  border: 1px solid var(--border-strong);
+  background: var(--bg-surface);
+  flex-shrink: 0;
+}
+
+.stage-banner.tone-info {
+  background: #0e1d35;
+  border-color: #2563eb;
+  color: #e2e8f0;
+}
+
+.stage-banner.tone-safe {
+  background: #063529;
+  border-color: #10b981;
+  color: #d1fae5;
+}
+
+.stage-banner.tone-warn {
+  background: #422006;
+  border-color: #f59e0b;
+  color: #fef3c7;
+}
+
+.stage-banner.tone-danger {
+  background: #4c0b0b;
+  border-color: #ef4444;
+  color: #fee2e2;
+}
+
+.floorplan-viewport {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: #080f1a;
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-lg);
+  padding: 4px;
+  overflow: hidden;
+}
+
+.floorplan-frame {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  max-width: 100%;
+  max-height: 100%;
+  aspect-ratio: 960 / 640;
+}
+
+@supports (aspect-ratio: 960 / 640) {
+  .floorplan-frame {
+    width: auto;
+    height: 100%;
+    max-width: 100%;
+  }
+}
+
+.stage-layer {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  display: block;
+}
+
+.canvas-layer {
+  pointer-events: none;
+}
+
+.hud-layer {
+  user-select: none;
+}
+
+.interactive-opening {
+  cursor: pointer;
+  transition: filter 0.12s ease;
+}
+
+.interactive-opening:hover {
+  filter: brightness(1.18);
+}
+
+.room-hit-area {
+  cursor: pointer;
+}
+
+.placement-locked .room-hit-area {
+  cursor: default;
+  pointer-events: none;
+}
+
+.svg-text-shadow {
+  paint-order: stroke;
+  stroke: rgba(6, 11, 20, 0.92);
+  stroke-width: 4px;
+  stroke-linejoin: round;
+}
+
+.tabular-svg {
+  font-variant-numeric: tabular-nums;
+}
+
+/* Legend Strip */
+.stage-legend {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+  padding: 2px 8px;
+  font-size: 0.8rem;
+  font-weight: 700;
+  color: var(--text-secondary);
+  flex-shrink: 0;
+}
+
+.legend-item {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.swatch {
+  width: 11px;
+  height: 11px;
+  border-radius: 3px;
+  display: inline-block;
+}
+
+.swatch-cyan {
+  background: var(--accent-cyan);
+}
+
+.swatch-amber {
+  background: var(--accent-amber);
+}
+
+.swatch-steam {
+  background: #e0f2fe;
+}
+
+.swatch-hose {
+  background: var(--accent-hose);
+}
+
+.legend-hint {
+  color: var(--text-muted);
+  font-weight: 600;
+  margin-left: auto;
+  font-size: 0.76rem;
+}
+
+/* Tactical Nozzle & Water Command Deck */
+.nozzle-deck {
+  display: grid;
+  grid-template-columns: 196px minmax(0, 1.35fr) minmax(0, 0.95fr) 172px;
+  gap: 8px;
+  align-items: stretch;
+  padding: 8px 10px;
+  border-radius: var(--radius-md);
+  background: #0c1729;
+  border: 1.5px solid var(--border-strong);
+  flex-shrink: 0;
+}
+
+.btn-water {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 8px 12px;
+  border-radius: var(--radius-sm);
+  border: 2px solid #38bdf8;
+  background: #0369a1;
+  color: #ffffff;
+  font-size: 0.96rem;
+  font-weight: 900;
+  letter-spacing: 0.03em;
+  transition: background-color 0.14s ease, border-color 0.14s ease, transform 0.1s ease;
+}
+
+.btn-water:hover {
+  background: #0284c7;
+}
+
+.btn-water:active {
+  transform: translateY(1px);
+}
+
+.btn-water.flowing {
+  background: #b91c1c;
+  border-color: #fca5a5;
+}
+
+.btn-water.flowing:hover {
+  background: #dc2626;
+}
+
+.deck-group {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 4px;
+}
+
+.deck-label {
+  font-size: 0.66rem;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  color: var(--text-muted);
+  text-transform: uppercase;
+}
+
+.deck-segmented {
+  display: flex;
+  background: var(--bg-page);
+  border: 1px solid var(--border-strong);
+  border-radius: 7px;
+  padding: 2px;
+  gap: 2px;
+}
+
+.deck-seg {
+  flex: 1;
+  border: none;
+  background: transparent;
+  color: var(--text-muted);
+  font-size: 0.8rem;
+  font-weight: 800;
+  padding: 6px 5px;
+  border-radius: 5px;
+  white-space: nowrap;
+  transition: background-color 0.12s ease, color 0.12s ease;
+}
+
+.deck-seg.active {
+  background: #0c4a6e;
+  color: #e0f2fe;
+}
+
+.btn-door-ctrl {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  padding: 6px 8px;
+  border-radius: var(--radius-sm);
+  border: 1.5px solid var(--border-strong);
+  background: var(--bg-elevated);
+  color: var(--text-secondary);
+  font-size: 0.8rem;
+  transition: background-color 0.14s ease, border-color 0.14s ease;
+}
+
+.btn-door-ctrl:hover {
+  background: var(--bg-hover);
+}
+
+.btn-door-ctrl[aria-pressed="true"] {
+  background: #0c4a6e;
+  border-color: #38bdf8;
+  color: #e0f2fe;
+}
+
+/* Right Tactical Control Panel — zero scroll at 1280x720 */
+.control-panel {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 7px;
+  padding: 10px 11px;
+  background: var(--bg-surface);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-lg);
+  overflow-y: auto;
+  min-height: 0;
+}
+
+.panel-section {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.panel-heading {
+  margin: 0;
+  font-size: 0.72rem;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--text-muted);
+}
+
+.heading-note {
+  font-weight: 700;
+  text-transform: none;
+  letter-spacing: 0;
+  color: var(--accent-cyan);
+}
+
+.heading-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+}
+
+/* Telemetry Strip */
+.telemetry-strip {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 7px;
+}
+
+.tele-card {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  padding: 7px 9px;
+  border-radius: var(--radius-md);
+  background: var(--bg-elevated);
+  border: 1px solid var(--border-strong);
+}
+
+.tele-fire {
+  border-color: rgba(249, 115, 22, 0.58);
+  background: rgba(124, 45, 18, 0.3);
+}
+
+.tele-fire.extinguished {
+  border-color: rgba(16, 185, 129, 0.65);
+  background: rgba(6, 78, 59, 0.32);
+}
+
+.tele-second.status-safe {
+  border-color: rgba(16, 185, 129, 0.6);
+  background: rgba(6, 78, 59, 0.32);
+}
+
+.tele-second.status-caution {
+  border-color: rgba(245, 158, 11, 0.7);
+  background: rgba(120, 53, 15, 0.34);
+}
+
+.tele-second.status-danger {
+  border-color: rgba(239, 68, 68, 0.78);
+  background: rgba(127, 29, 29, 0.42);
+}
+
+.tele-label {
+  font-size: 0.72rem;
+  font-weight: 800;
+  color: var(--text-secondary);
+  white-space: nowrap;
+}
+
+.tele-val {
+  font-size: 1.36rem;
+  font-weight: 900;
+  line-height: 1.1;
+  font-variant-numeric: tabular-nums;
+}
+
+.tele-sub {
+  font-size: 0.7rem;
+  font-weight: 700;
+  color: var(--text-secondary);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+/* 5 Training Presets */
+.preset-grid {
+  display: flex;
+  flex-direction: column;
+  gap: 4.5px;
+}
+
+.preset-btn {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  width: 100%;
+  padding: 6.5px 9px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--border-strong);
+  background: var(--bg-elevated);
+  text-align: left;
+  transition: background-color 0.14s ease, border-color 0.14s ease;
+}
+
+.preset-btn:hover {
+  background: var(--bg-hover);
+}
+
+.preset-btn.active {
+  background: #132c4c;
+  border-color: var(--accent-cyan);
+}
+
+.preset-main {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  min-width: 0;
+}
+
+.preset-num {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 21px;
+  height: 21px;
+  border-radius: 5px;
+  background: var(--bg-page);
+  color: var(--accent-cyan);
+  font-size: 0.78rem;
+  font-weight: 900;
+  flex-shrink: 0;
+}
+
+.preset-title {
+  font-size: 0.85rem;
+  font-weight: 800;
+  color: var(--text-primary);
+  white-space: nowrap;
+}
+
+.preset-tag {
+  font-size: 0.65rem;
+  font-weight: 800;
+  padding: 2px 6px;
+  border-radius: 999px;
+  background: rgba(10, 17, 30, 0.85);
+  color: var(--text-secondary);
+  flex-shrink: 0;
+}
+
+/* Attack Position & Fire Origin Grids */
+.btn-grid-2 {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 5px;
+}
+
+.btn-grid-4 {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 4px;
+}
+
+.tac-pill {
+  padding: 6px 6px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--border-strong);
+  background: var(--bg-elevated);
+  font-size: 0.78rem;
+  font-weight: 700;
+  color: var(--text-secondary);
+  white-space: nowrap;
+  transition: background-color 0.12s ease, border-color 0.12s ease, color 0.12s ease;
+}
+
+.tac-pill:hover:not(:disabled) {
+  background: var(--bg-hover);
+  color: var(--text-primary);
+}
+
+.tac-pill:disabled {
+  opacity: 0.48;
+  cursor: not-allowed;
+}
+
+.tac-pill.active-crew {
+  background: #422006;
+  border-color: var(--accent-hose);
+  color: #fef08a;
+}
+
+.tac-pill.active-fire {
+  background: #7c2d12;
+  border-color: var(--accent-orange);
+  color: #ffedd5;
+}
+
+.tac-pill.active-fire:disabled {
+  opacity: 0.85;
+}
+
+.lock-badge {
+  font-size: 0.68rem;
+  font-weight: 800;
+  padding: 2px 7px;
+  border-radius: 999px;
+  background: rgba(30, 41, 59, 0.9);
+  border: 1px solid var(--border-strong);
+  color: var(--text-muted);
+}
+
+/* Victim Row */
+.victim-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 6px 8px;
+  border-radius: var(--radius-sm);
+  background: var(--bg-page);
+  border: 1px solid var(--border-subtle);
+}
+
+.victim-toggle {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  font-size: 0.78rem;
+  cursor: pointer;
+}
+
+.victim-toggle input {
+  width: 15px;
+  height: 15px;
+  accent-color: var(--accent-cyan);
+}
+
+.victim-toggle small {
+  color: var(--text-muted);
+}
+
+.mini-segmented {
+  display: inline-flex;
+  background: var(--bg-surface);
+  border: 1px solid var(--border-subtle);
+  border-radius: 6px;
+  padding: 2px;
+}
+
+.mini-seg {
+  border: none;
+  background: transparent;
+  color: var(--text-muted);
+  font-size: 0.72rem;
+  font-weight: 800;
+  padding: 2px 7px;
+  border-radius: 4px;
+}
+
+.mini-seg.active {
+  background: var(--bg-hover);
+  color: var(--text-primary);
+}
+
+.mini-seg:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+/* 1920x1080 Training Room Projector Scaling */
+@media (min-width: 1600px) {
+  .workspace {
+    grid-template-columns: minmax(0, 1fr) 410px;
+    gap: 16px;
+    padding: 12px 20px 14px;
+  }
+
+  .brand-copy h1 {
+    font-size: 1.38rem;
+  }
+
+  .stage-banner {
+    font-size: 1.08rem;
+    padding: 10px 16px;
+  }
+
+  .tele-val {
+    font-size: 1.68rem;
+  }
+
+  .preset-title {
+    font-size: 0.98rem;
+  }
+
+  .btn-water {
+    font-size: 1.08rem;
+  }
+}
+
+/* Mobile & Tablet Layout */
+@media (max-width: 1024px) {
+  .app-shell {
+    height: auto;
+    max-height: none;
+    min-height: 100vh;
+    overflow: visible;
+  }
+
+  .app-header {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .header-controls {
+    justify-content: flex-start;
+  }
+
+  .workspace {
+    grid-template-columns: 1fr;
+    overflow: visible;
+    padding: 10px 12px 24px;
+  }
+
+  .floorplan-frame {
+    width: 100%;
+    height: auto;
+  }
+
+  .nozzle-deck {
+    grid-template-columns: 1fr;
+  }
+
+  .control-panel {
+    overflow: visible;
+  }
+
+  .legend-hint {
+    margin-left: 0;
+  }
+}

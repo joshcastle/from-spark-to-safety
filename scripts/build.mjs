@@ -2,10 +2,9 @@
 /**
  * Zero-dependency bundler for From Spark to Safety 2.0.
  *
- * Combines src/index.html, src/styles/main.css, and src/js/*.js into a single
- * self-contained, offline-ready HTML document written to both:
- *   - dist/index.html (GitHub Pages entry point)
- *   - dist/fire-flow-simulator.html (standalone KidzMash handout/presenter file)
+ * Compiles two independent, self-contained, offline-ready HTML applications into dist/:
+ *   1. KidzMash Simulator -> dist/index.html & dist/fire-flow-simulator.html
+ *   2. Fire Department Training Simulator -> dist/fire-training.html
  */
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
@@ -13,15 +12,35 @@ import { fileURLToPath } from 'node:url';
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const rootDir = resolve(__dirname, '..');
-const srcDir = resolve(rootDir, 'src');
 const distDir = resolve(rootDir, 'dist');
 
-const JS_ORDER = [
-  'src/js/config.js',
-  'src/js/physics.js',
-  'src/js/audio.js',
-  'src/js/renderer.js',
-  'src/js/app.js',
+const APPS = [
+  {
+    name: 'KidzMash Simulator',
+    template: 'src/index.html',
+    css: 'src/styles/main.css',
+    jsOrder: [
+      'src/js/config.js',
+      'src/js/physics.js',
+      'src/js/audio.js',
+      'src/js/renderer.js',
+      'src/js/app.js',
+    ],
+    outputs: ['index.html', 'fire-flow-simulator.html'],
+  },
+  {
+    name: 'Fire Department Training Simulator',
+    template: 'src/training/index.html',
+    css: 'src/training/styles/training.css',
+    jsOrder: [
+      'src/training/js/config.js',
+      'src/training/js/physics.js',
+      'src/training/js/audio.js',
+      'src/training/js/renderer.js',
+      'src/training/js/app.js',
+    ],
+    outputs: ['fire-training.html'],
+  },
 ];
 
 /**
@@ -31,21 +50,18 @@ const JS_ORDER = [
  */
 function stripModuleSyntax(source, fileLabel) {
   const cleaned = source
-    // Remove static import lines (single or multi-line)
     .replace(/^\s*import\s+[\s\S]*?from\s+['"][^'"]+['"];?\s*$/gm, '')
-    // Convert `export const/let/var/function/class` to plain declarations
     .replace(/^\s*export\s+(?=(const|let|var|function|class)\b)/gm, '')
-    // Remove bare `export { ... };` blocks
     .replace(/^\s*export\s*\{[\s\S]*?\};?\s*$/gm, '');
 
   return `// ===== ${fileLabel} =====\n${cleaned.trim()}\n`;
 }
 
-function build() {
-  const template = readFileSync(resolve(srcDir, 'index.html'), 'utf8');
-  const css = readFileSync(resolve(srcDir, 'styles/main.css'), 'utf8');
+function buildApp(app) {
+  const template = readFileSync(resolve(rootDir, app.template), 'utf8');
+  const css = readFileSync(resolve(rootDir, app.css), 'utf8');
 
-  const bundledJsParts = JS_ORDER.map((relPath) => {
+  const bundledJsParts = app.jsOrder.map((relPath) => {
     const raw = readFileSync(resolve(rootDir, relPath), 'utf8');
     return stripModuleSyntax(raw, relPath);
   });
@@ -63,14 +79,14 @@ function build() {
     .replace('/* INLINE_JS */', () => inlineJs);
 
   mkdirSync(distDir, { recursive: true });
-  const indexPath = resolve(distDir, 'index.html');
-  const namedPath = resolve(distDir, 'fire-flow-simulator.html');
-
-  writeFileSync(indexPath, html, 'utf8');
-  writeFileSync(namedPath, html, 'utf8');
+  for (const outName of app.outputs) {
+    writeFileSync(resolve(distDir, outName), html, 'utf8');
+  }
 
   const kb = (Buffer.byteLength(html, 'utf8') / 1024).toFixed(1);
-  console.log(`Built dist/index.html & dist/fire-flow-simulator.html (${kb} KB, zero external dependencies).`);
+  console.log(`Built ${app.outputs.map((o) => `dist/${o}`).join(' & ')} (${kb} KB, zero external dependencies).`);
 }
 
-build();
+for (const app of APPS) {
+  buildApp(app);
+}
