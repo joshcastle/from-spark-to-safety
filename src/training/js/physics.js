@@ -2,15 +2,15 @@
  * Deterministic Fire Department Training Physics Engine (UL FSRI / NFPA 1700 aligned).
  *
  * Models:
+ * - Room-temperature (70°F) incipient ignition growth OR pre-developed fire presets
  * - Vent-limited vs. ventilation-induced flashover (>= 1,100°F)
  * - Door Control (choking Side A Entry Door intake airflow by ~75% during interior advance)
- * - Exterior Transitional Attack & Interior Advance water application
- * - Straight Stream (deep reach, minimal air entrainment, preserves thermal layer) vs.
- *   Fog Pattern (entrains air, steam expansion/disruption, hydraulic ventilation when exhausting)
+ * - Exterior Transitional Attack, Interior Transitional Attack (non-involved room -> involved room),
+ *   and Direct Fire Room Attack (maximum overhaul penetration vs. firefighter thermal exposure)
+ * - Straight Stream vs. Fog Pattern (air entrainment, steam expansion, hallway steam blowback)
  * - Selectable GPM (125 / 185 / 250 GPM) scaling cooling power & deep-seated fuel knockdown
- * - Live Steam Conversion (water hitting superheated gas/fuel)
- * - Re-flash / Re-ignition if water stops while deep-seated fuel heat remains high
- * - Optional Trapped-Victim Tenability / Survivability metric in adjacent rooms
+ * - Live Steam Conversion & Re-Flash if water stops before deep-seated fuel is suppressed
+ * - Interior Firefighter PPE / SCBA Tenability & Optional Trapped-Victim Tenability
  */
 
 import {
@@ -35,13 +35,27 @@ export function getGpmPower(gpm) {
 
 /**
  * Creates a fresh tactical simulation state from a training preset.
+ * Passing { startFromIgnition: true } starts every room at 70°F / 0% smoke with an incipient fire.
  */
-export function createTrainingState(presetId = 'transitional_straight') {
+export function createTrainingState(presetId = 'ignition_growth', options = {}) {
   const preset = TRAINING_PRESETS.find((p) => p.id === presetId) || TRAINING_PRESETS[0];
+  const fromIgnition =
+    options.startFromIgnition !== undefined
+      ? Boolean(options.startFromIgnition)
+      : Boolean(preset.startFromIgnition);
 
   const rooms = {};
   for (const id of ROOM_IDS) {
-    if (id === preset.fireRoom && preset.initialFireState) {
+    if (fromIgnition) {
+      rooms[id] = {
+        temp: AMBIENT.temp,
+        smoke: AMBIENT.smoke,
+        oxygen: AMBIENT.oxygen,
+        steam: 0,
+        fireIntensity: id === preset.fireRoom ? 0.16 : 0,
+        fuelHeat: id === preset.fireRoom ? 26 : 0,
+      };
+    } else if (id === preset.fireRoom && preset.initialFireState) {
       rooms[id] = {
         temp: preset.initialFireState.temp,
         smoke: preset.initialFireState.smoke,
@@ -66,8 +80,8 @@ export function createTrainingState(presetId = 'transitional_straight') {
         smoke: AMBIENT.smoke,
         oxygen: AMBIENT.oxygen,
         steam: 0,
-        fireIntensity: id === preset.fireRoom ? 0.35 : 0,
-        fuelHeat: id === preset.fireRoom ? 85 : 0,
+        fireIntensity: id === preset.fireRoom ? 0.16 : 0,
+        fuelHeat: id === preset.fireRoom ? 26 : 0,
       };
     }
   }
@@ -79,18 +93,26 @@ export function createTrainingState(presetId = 'transitional_straight') {
 
   const state = {
     presetId: preset.id,
+    startFromIgnition: fromIgnition,
     elapsed: 0,
     running: false,
     speed: 1,
     fireRoom: preset.fireRoom,
     victimEnabled: Boolean(preset.victimEnabled),
     victimRoom: preset.victimRoom || 'bedroomA',
-    victimExposure: 0, // 0..100 cumulative thermal/smoke stress
+    victimExposure: 0,
     attackPosition: preset.attackPosition,
-    streamPattern: preset.streamPattern || 'straight', // 'straight' | 'fog'
+    crewRoom: 'outside',
+    crewPos: { x: 900, y: 156 },
+    crewHoseRoute: [],
+    crewThermalDose: 0, // 0..100 structural PPE / SCBA cumulative heat load
+    crewCriticalAlert: false,
+    crewCriticalAnnounced: false,
+    streamPattern: preset.streamPattern || 'straight',
     gpm: preset.gpm || 185,
     waterFlowing: false,
-    waterReachStatus: 'idle', // 'idle' | 'blocked' | 'direct' | 'indirect' | 'cooling_nonfire'
+    waterReachStatus: 'idle', // 'idle' | 'blocked' | 'direct' | 'interior_transitional' | 'exterior_transitional' | 'cooling_nonfire'
+    waterBlockedReason: null,
     waterTargetRoom: null,
     waterStreamPoints: [],
     totalGallons: 0,
@@ -106,7 +128,9 @@ export function createTrainingState(presetId = 'transitional_straight') {
     rooms,
     openings,
     flowPaths: [],
-    bannerText: preset.description,
+    bannerText: fromIgnition && !preset.startFromIgnition
+      ? `Starting from 70°F incipient ignition in ${ROOMS[preset.fireRoom].name} (${preset.shortTitle}). Press Start to watch fire growth from 00:00!`
+      : preset.description,
     bannerTone: 'info',
   };
 
@@ -233,25 +257,31 @@ export function computeFlowPaths(state) {
 }
 
 /**
- * Resolves where the active hoseline stream reaches and builds visual stream waypoints.
- * - Exterior positions require their exterior window to be OPEN.
- * - Interior Hallway Advance requires Side A Entry Door to be OPEN (or Door Control active);
- *   from Living/Hall, Straight Stream reaches straight through any open interior door onto
- *   an adjacent fire room, while Fog cools the Living Room & doorway boundary.
+ * Resolves exact crew position, dynamic hoseline route from Engine 51, crew room exposure,
+ * and stream reach/attack type (Exterior Transitional, Interior Transitional, or Direct).
  */
 export function updateWaterReach(state) {
   const posMeta = ATTACK_POSITIONS[state.attackPosition];
+  state.waterBlockedReason = null;
+
   if (!posMeta) {
+    state.crewRoom = 'outside';
     state.waterReachStatus = 'idle';
     state.waterTargetRoom = null;
     state.waterStreamPoints = [];
     return state.waterReachStatus;
   }
 
+  // 1. Exterior Transitional Positions
   if (posMeta.mode === 'exterior') {
+    state.crewRoom = 'outside';
+    state.crewPos = { ...posMeta.pos };
+    state.crewHoseRoute = posMeta.hoseRoute.map((p) => ({ ...p }));
+
     const winId = posMeta.throughOpening;
     if (!state.openings[winId]) {
       state.waterReachStatus = 'blocked';
+      state.waterBlockedReason = OPENINGS[winId].label;
       state.waterTargetRoom = null;
       state.waterStreamPoints = [];
       return 'blocked';
@@ -268,60 +298,112 @@ export function updateWaterReach(state) {
       { x: winEdge.x, y: winEdge.y },
       { ...targetPoint },
     ];
-    state.waterReachStatus = targetRoom === state.fireRoom ? 'direct' : 'cooling_nonfire';
+    state.waterReachStatus = targetRoom === state.fireRoom ? 'exterior_transitional' : 'cooling_nonfire';
     return state.waterReachStatus;
   }
 
-  // Interior Hallway Advance
+  // 2. Interior Positions require Side A Entry Door open
   if (!state.openings.door_front) {
+    state.crewRoom = 'outside';
+    state.crewPos = { x: 290, y: 552 };
+    state.crewHoseRoute = [
+      { x: 168, y: 584 },
+      { x: 290, y: 584 },
+      { x: 290, y: 552 },
+    ];
     state.waterReachStatus = 'blocked';
+    state.waterBlockedReason = OPENINGS.door_front.label;
     state.waterTargetRoom = null;
     state.waterStreamPoints = [];
     return 'blocked';
   }
 
-  // Direct hit if fire is in Living Room
-  if (state.fireRoom === 'living') {
+  // 2A. Interior Transitional from non-involved Living Room / Hallway
+  if (posMeta.id === 'int_hall') {
+    state.crewRoom = 'living';
+    state.crewPos = { ...posMeta.pos };
+    state.crewHoseRoute = posMeta.hoseRoute.map((p) => ({ ...p }));
+
+    if (state.fireRoom === 'living') {
+      // Fire is in Living Room itself -> direct application!
+      state.waterTargetRoom = 'living';
+      state.waterStreamPoints = [{ ...posMeta.pos }, { ...ROOMS.living.firePos }];
+      state.waterReachStatus = 'direct';
+      return 'direct';
+    }
+
+    const fireDoorId = ROOMS[state.fireRoom].primaryDoor;
+    if (fireDoorId && state.openings[fireDoorId]) {
+      const doorEdge = OPENINGS[fireDoorId];
+      state.waterTargetRoom = state.fireRoom;
+      state.waterStreamPoints =
+        state.streamPattern === 'straight'
+          ? [{ ...posMeta.pos }, { x: doorEdge.x, y: doorEdge.y }, { ...ROOMS[state.fireRoom].firePos }]
+          : [{ ...posMeta.pos }, { x: doorEdge.x, y: doorEdge.y }];
+      state.waterReachStatus = 'interior_transitional';
+      return 'interior_transitional';
+    }
+
     state.waterTargetRoom = 'living';
-    state.waterStreamPoints = [{ ...posMeta.pos }, { ...ROOMS.living.firePos }];
+    state.waterStreamPoints = [{ ...posMeta.pos }, { ...ROOMS.living.center }];
+    state.waterReachStatus = 'cooling_nonfire';
+    return 'cooling_nonfire';
+  }
+
+  // 2B. Interior Direct Fire Room Advance (advances right inside state.fireRoom!)
+  const fMeta = ROOMS[state.fireRoom];
+  if (state.fireRoom === 'living') {
+    state.crewRoom = 'living';
+    state.crewPos = { ...fMeta.directCrewPos };
+    state.crewHoseRoute = [
+      { x: 168, y: 584 },
+      { x: 290, y: 584 },
+      { x: 290, y: 506 },
+      { ...fMeta.directCrewPos },
+    ];
+    state.waterTargetRoom = 'living';
+    state.waterStreamPoints = [{ ...fMeta.directCrewPos }, { ...fMeta.firePos }];
     state.waterReachStatus = 'direct';
     return 'direct';
   }
 
-  // Check if fire is in an adjacent room whose interior door is OPEN!
-  const fireDoorId = ROOMS[state.fireRoom].primaryDoor;
-  if (fireDoorId && state.openings[fireDoorId]) {
-    const doorEdge = OPENINGS[fireDoorId];
-    if (state.streamPattern === 'straight') {
-      // Straight stream punches directly through the open interior doorway onto the seat of the fire!
-      state.waterTargetRoom = state.fireRoom;
-      state.waterStreamPoints = [
-        { ...posMeta.pos },
-        { x: doorEdge.x, y: doorEdge.y },
-        { ...ROOMS[state.fireRoom].firePos },
-      ];
-      state.waterReachStatus = 'direct';
-      return 'direct';
-    }
-    // Fog pattern from hallway reaches doorway threshold (indirect gas cooling, less seat penetration)
-    state.waterTargetRoom = state.fireRoom;
-    state.waterStreamPoints = [
-      { ...posMeta.pos },
-      { x: doorEdge.x, y: doorEdge.y },
+  const fireDoorId = fMeta.primaryDoor;
+  if (!state.openings[fireDoorId]) {
+    // Crew is staged in Living Room hallway waiting for the fire room door to open
+    state.crewRoom = 'living';
+    state.crewPos = { x: 290, y: 446 };
+    state.crewHoseRoute = [
+      { x: 168, y: 584 },
+      { x: 290, y: 584 },
+      { x: 290, y: 506 },
+      { x: 290, y: 446 },
     ];
-    state.waterReachStatus = 'indirect';
-    return 'indirect';
+    state.waterReachStatus = 'blocked';
+    state.waterBlockedReason = OPENINGS[fireDoorId].label;
+    state.waterTargetRoom = null;
+    state.waterStreamPoints = [];
+    return 'blocked';
   }
 
-  // Fire room door is closed -> crew can cool Living Room gases, but cannot hit seat of fire
-  state.waterTargetRoom = 'living';
-  state.waterStreamPoints = [{ ...posMeta.pos }, { ...ROOMS.living.center }];
-  state.waterReachStatus = 'cooling_nonfire';
-  return 'cooling_nonfire';
+  const doorEdge = OPENINGS[fireDoorId];
+  state.crewRoom = state.fireRoom;
+  state.crewPos = { ...fMeta.directCrewPos };
+  state.crewHoseRoute = [
+    { x: 168, y: 584 },
+    { x: 290, y: 584 },
+    { x: 290, y: 506 },
+    { x: 290, y: 432 },
+    { x: doorEdge.x, y: doorEdge.y },
+    { ...fMeta.directCrewPos },
+  ];
+  state.waterTargetRoom = state.fireRoom;
+  state.waterStreamPoints = [{ ...fMeta.directCrewPos }, { ...fMeta.firePos }];
+  state.waterReachStatus = 'direct';
+  return 'direct';
 }
 
 /**
- * Classifies tactical room hazard level (TENABLE, HOT/SMOKE, PRE-FLASHOVER, FLASHOVER, EXTINGUISHED).
+ * Classifies tactical room hazard level.
  */
 export function getTacticalRoomStatus(roomState, isFireRoom = false, extinguished = false) {
   if (isFireRoom && extinguished) {
@@ -343,6 +425,67 @@ export function getTacticalRoomStatus(roomState, isFireRoom = false, extinguishe
     };
   }
   return { level: 'safe', label: 'TENABLE' };
+}
+
+/**
+ * Classifies interior firefighter PPE / SCBA tenability in the crew's current room.
+ * Reflects NFPA 1971 / UL FSRI structural turnout gear thermal limits:
+ *   - Exterior: 70°F SAFE
+ *   - Interior < 300°F & low steam: SAFE (within PPE/SCBA operating envelope)
+ *   - Interior 300-499°F or high steam + heat: PPE STRESS (rapid thermal soak / steam burn risk)
+ *   - Interior >= 500°F, flashover, or PPE thermal load >= 75%: CRITICAL — WITHDRAW!
+ */
+export function getCrewTenability(state) {
+  if (!state.crewRoom || state.crewRoom === 'outside' || !state.rooms[state.crewRoom]) {
+    return {
+      level: 'safe',
+      label: 'SAFE (EXT)',
+      temp: AMBIENT.temp,
+      roomName: 'Exterior',
+      isInterior: false,
+      dose: Math.round(state.crewThermalDose),
+    };
+  }
+
+  const r = state.rooms[state.crewRoom];
+  const roomName = ROOMS[state.crewRoom].shortName;
+  const temp = Math.round(r.temp);
+  const dose = Math.round(state.crewThermalDose);
+
+  if (
+    r.temp >= 500 ||
+    (state.flashoverActive && state.crewRoom === state.fireRoom) ||
+    state.crewThermalDose >= 75
+  ) {
+    return {
+      level: 'danger',
+      label: 'CRITICAL!',
+      temp,
+      roomName,
+      isInterior: true,
+      dose,
+    };
+  }
+
+  if (r.temp >= 300 || (r.steam >= 52 && r.temp >= 180) || state.crewThermalDose >= 38) {
+    return {
+      level: 'caution',
+      label: r.steam >= 52 ? 'STEAM RISK' : 'PPE STRESS',
+      temp,
+      roomName,
+      isInterior: true,
+      dose,
+    };
+  }
+
+  return {
+    level: 'safe',
+    label: 'SAFE (PPE)',
+    temp,
+    roomName,
+    isInterior: true,
+    dose,
+  };
 }
 
 /**
@@ -373,6 +516,7 @@ export function stepTrainingSimulation(state, dtSeconds) {
   const dt = clamp(dtSeconds, 0.01, 0.5);
   state.elapsed += dt;
   state.reflashAlert = false;
+  state.crewCriticalAlert = false;
 
   const flowPaths = computeFlowPaths(state);
   state.flowPaths = flowPaths;
@@ -404,7 +548,7 @@ export function stepTrainingSimulation(state, dtSeconds) {
     }
   }
 
-  // Interior connected rooms (for air volume)
+  // Interior connected rooms
   const reachableRooms = new Set([state.fireRoom]);
   const q = [state.fireRoom];
   while (q.length > 0) {
@@ -417,7 +561,6 @@ export function stepTrainingSimulation(state, dtSeconds) {
     }
   }
 
-  // Snapshot previous state
   const prev = {};
   const next = {};
   for (const id of ROOM_IDS) {
@@ -425,22 +568,21 @@ export function stepTrainingSimulation(state, dtSeconds) {
     next[id] = { ...prev[id] };
   }
 
-  // 1. Fire combustion, oxygen, flashover, water knockdown & re-flash dynamics
+  // 1. Fire combustion, natural growth from ignition, flashover, water knockdown & re-flash
   const fireId = state.fireRoom;
   if (fireId && prev[fireId]) {
     const fP = prev[fireId];
     const fN = next[fireId];
 
-    // Check if water is hitting the fire room directly or indirectly
-    const hittingFireDirect = activeWater && state.waterTargetRoom === fireId && reachStatus === 'direct';
-    const hittingFireIndirect = activeWater && state.waterTargetRoom === fireId && reachStatus === 'indirect';
-    const hittingFire = hittingFireDirect || hittingFireIndirect;
+    const hittingFire =
+      activeWater &&
+      state.waterTargetRoom === fireId &&
+      ['direct', 'exterior_transitional', 'interior_transitional'].includes(reachStatus);
 
     if (!state.extinguished) {
       // Oxygen balance
-      const o2Burn = 5.6 * (0.25 + 0.75 * fP.fireIntensity);
+      const o2Burn = 5.6 * (0.22 + 0.78 * fP.fireIntensity);
       if (ventStrength > 0) {
-        // Door Control dramatically reduces incoming O2!
         const o2Supply = (hasCrossFlow ? 16.5 : 11.0) * Math.min(1.4, ventStrength);
         fN.oxygen += (o2Supply - o2Burn * 0.45) * dt;
       } else if (reachableRooms.size > 1) {
@@ -450,61 +592,67 @@ export function stepTrainingSimulation(state, dtSeconds) {
         fN.oxygen -= o2Burn * 1.15 * dt;
       }
 
-      // Fog pattern applied into an exterior opening entrains outside air!
       if (hittingFire && state.streamPattern === 'fog') {
         fN.oxygen += 7.5 * dt;
       }
       fN.oxygen = clamp(fN.oxygen, 14, 100);
 
-      // Vent-limited detection
       state.ventLimited = ventStrength < 0.35 && fN.oxygen < 45;
 
-      // Target fire intensity from oxygen + remaining deep-seated fuelHeat
-      const fuelFactor = clamp(fP.fuelHeat / 100, 0, 1);
       let o2Factor;
       if (fN.oxygen <= 22) {
         o2Factor = 0.1;
       } else if (fN.oxygen < 46) {
         o2Factor = 0.14 + ((fN.oxygen - 22) / 24) * 0.62;
       } else {
-        o2Factor = ventStrength >= 1.2 ? 1.0 : ventStrength >= 0.7 ? 0.94 : 0.76;
+        o2Factor = ventStrength >= 1.2 ? 1.0 : ventStrength >= 0.7 ? 0.94 : 0.78;
       }
 
-      let targetIntensity = fuelFactor * o2Factor;
-
       if (hittingFire) {
-        // Water application suppresses active flame intensity fast!
-        const patternPenetration =
-          state.streamPattern === 'straight'
-            ? hittingFireDirect
-              ? 1.0
-              : 0.72
-            : hittingFireDirect
-              ? 0.74
-              : 0.55;
+        // Differentiate cooling & deep-seated fuel knockdown between:
+        // - Direct Attack (inside fire room): fastest deep-seated overhaul & seat knockdown
+        // - Exterior Transitional (window): rapid gas cooling & solid knockdown
+        // - Interior Transitional (from non-involved hallway through doorway): strong gas reset
+        //   while keeping crew out of fire room, slower on shielded corner fuel until direct advance!
+        let coolingMult;
+        let fuelMult;
 
-        // Gas temperature knockdown (fast!)
-        const coolingRate = 290 * gpmPower * patternPenetration;
+        if (reachStatus === 'direct') {
+          coolingMult = state.streamPattern === 'straight' ? 1.22 : 0.92;
+          fuelMult = state.streamPattern === 'straight' ? 1.32 : 0.95;
+        } else if (reachStatus === 'exterior_transitional') {
+          coolingMult = state.streamPattern === 'straight' ? 1.0 : 0.74;
+          fuelMult = state.streamPattern === 'straight' ? 0.96 : 0.68;
+        } else {
+          // interior_transitional (from non-involved room through doorway into involved room)
+          coolingMult = state.streamPattern === 'straight' ? 0.88 : 0.56;
+          fuelMult = state.streamPattern === 'straight' ? 0.58 : 0.38;
+        }
+
+        const coolingRate = 290 * gpmPower * coolingMult;
         const tempAboveAmbient = Math.max(0, fP.temp - 115);
         const tempDrop = Math.min(tempAboveAmbient, coolingRate * (0.35 + 0.65 * (tempAboveAmbient / 900)) * dt);
         fN.temp -= tempDrop;
 
-        // Steam conversion! Water hitting hot gas/fuel produces volumetric steam
+        // Steam conversion!
         if (fP.temp > 212) {
           const heatFactor = clamp((fP.temp - 200) / 800, 0.1, 1);
-          // Fog pattern produces much heavier thermal-disrupting steam expansion than Straight Stream
           const steamMult = state.streamPattern === 'fog' ? 1.85 : 0.85;
           fN.steam = clamp(fN.steam + 42 * heatFactor * gpmPower * steamMult * dt, 0, 100);
+
+          // Fog pattern during Interior Transitional pushes steam straight back into the crew's hallway!
+          if (reachStatus === 'interior_transitional' && state.streamPattern === 'fog') {
+            next.living.steam = clamp(next.living.steam + 38 * heatFactor * gpmPower * dt, 0, 100);
+          }
         }
 
-        // Deep-seated fuel heat knockdown (slower than gas cooling — teaches not to shut down too early!)
-        const fuelKnockdown = 12.5 * gpmPower * patternPenetration * dt;
-        fN.fuelHeat = clamp(fP.fuelHeat - fuelKnockdown, 0, 100);
+        // Deep-seated fuel heat knockdown
+        const fuelKnockdown = 12.5 * gpmPower * fuelMult * dt;
+        // Interior transitional reaches ~82% knockdown on exposed surfaces; direct advance finishes overhaul fastest
+        const minFuelFloor = reachStatus === 'interior_transitional' ? 14 : 0;
+        fN.fuelHeat = clamp(Math.max(minFuelFloor, fP.fuelHeat - fuelKnockdown), 0, 100);
 
-        // Suppress visible flame while water flows
-        fN.fireIntensity = clamp(fP.fireIntensity - 0.55 * gpmPower * patternPenetration * dt, 0.04, 1);
-
-        // Smoke scrubbing during water flow
+        fN.fireIntensity = clamp(fP.fireIntensity - 0.55 * gpmPower * coolingMult * dt, 0.04, 1);
         fN.smoke = clamp(fN.smoke - 10 * gpmPower * dt, 0, 100);
 
         if (fN.temp < 480) {
@@ -512,21 +660,25 @@ export function stepTrainingSimulation(state, dtSeconds) {
         }
         state.reflashAnnouncedForStop = false;
 
-        // Full extinguishment once deep-seated fuelHeat <= 8% and temp < 230°F
         if (fN.fuelHeat <= 8 && fN.temp < 240) {
           fN.fuelHeat = 0;
           fN.fireIntensity = 0;
           state.extinguished = true;
         }
       } else {
-        // No water hitting fire room -> combustion grows / possible ventilation-induced flashover OR re-flash!
+        // No water hitting fire room -> fire grows naturally from incipient ignition toward full involvement!
+        if (fP.fuelHeat < 96 && fN.oxygen > 26) {
+          const growthRate = (ventStrength >= 0.7 ? 5.2 : 3.6) * o2Factor;
+          fN.fuelHeat = clamp(fP.fuelHeat + growthRate * dt, 0, 96);
+        }
+
+        const fuelFactor = clamp(fN.fuelHeat / 100, 0.14, 1);
+        const targetIntensity = fuelFactor * o2Factor;
+
         const rampSpeed = ventStrength >= 0.85 && fN.oxygen >= 50 ? 0.48 : 0.24;
         fN.fireIntensity += (targetIntensity - fP.fireIntensity) * clamp(rampSpeed * dt * 2.5, 0, 1);
         fN.fireIntensity = clamp(fN.fireIntensity, 0.06, 1.0);
 
-        // Max ceiling temperature:
-        // Unchoked ventilation drives Ventilation-Induced Flashover (1,180 - 1,280°F)!
-        // Door Control caps intake so fire stays below flashover (~880°F)!
         const maxTemp =
           ventStrength >= 1.1
             ? 1280
@@ -539,10 +691,10 @@ export function stepTrainingSimulation(state, dtSeconds) {
                   : 640;
 
         const targetTemp = AMBIENT.temp + (maxTemp - AMBIENT.temp) * fN.fireIntensity;
-        const heatRate = targetTemp > fP.temp ? (ventStrength >= 0.8 ? 0.27 : 0.14) : 0.04;
+        const heatRate = targetTemp > fP.temp ? (ventStrength >= 0.8 ? 0.27 : 0.15) : 0.04;
         fN.temp += (targetTemp - fP.temp) * heatRate * dt;
 
-        // Detect RE-FLASH (water stopped early while deep-seated fuelHeat > 22% and O2 > 38%)
+        // Detect RE-FLASH when water stops early while deep-seated fuelHeat > 22%
         if (
           state.wasCooledPreviously &&
           !state.reflashAnnouncedForStop &&
@@ -555,18 +707,15 @@ export function stepTrainingSimulation(state, dtSeconds) {
           state.reflashAnnouncedForStop = true;
         }
 
-        // Smoke generation
-        fN.smoke = clamp(fN.smoke + (15 + 24 * fN.fireIntensity) * dt, 0, 100);
+        fN.smoke = clamp(fN.smoke + (13 + 24 * fN.fireIntensity) * dt, 0, 100);
       }
     } else {
-      // Extinguished! Fire room cools steadily toward ambient
       fN.fireIntensity = 0;
       fN.temp -= (fP.temp - AMBIENT.temp) * (activeWater ? 0.32 : 0.11) * dt;
       fN.smoke -= fP.smoke * (ventStrength > 0 ? 0.16 : 0.06) * dt;
       fN.oxygen += (AMBIENT.oxygen - fP.oxygen) * (ventStrength > 0 ? 0.25 : 0.08) * dt;
     }
 
-    // Track flashover state
     state.flashoverActive = fN.temp >= 1100 && !state.extinguished;
     if (state.flashoverActive) {
       state.flashoverTriggered = true;
@@ -583,12 +732,7 @@ export function stepTrainingSimulation(state, dtSeconds) {
     if (tP.temp > 212) {
       tN.steam = clamp(tN.steam + 26 * gpmPower * dt, 0, 100);
     }
-    // Hydraulic ventilation if fog pattern in a room with an open exterior vent
-    if (state.streamPattern === 'fog') {
-      tN.smoke = clamp(tN.smoke - 28 * gpmPower * dt, 0, 100);
-    } else {
-      tN.smoke = clamp(tN.smoke - 12 * gpmPower * dt, 0, 100);
-    }
+    tN.smoke = clamp(tN.smoke - (state.streamPattern === 'fog' ? 28 : 12) * gpmPower * dt, 0, 100);
   }
 
   // 3. Pairwise edge transfers (interior doors & exterior vents)
@@ -612,11 +756,10 @@ export function stepTrainingSimulation(state, dtSeconds) {
           (fp) => !fp.choked && (fp.role === 'exhaust' || fp.role === 'bidirectional') && fp.edgeIds.includes(edgeId)
         );
 
-        // Fog pattern from exterior pushes extra steam & disturbed hot gases into adjacent open rooms!
         const fogPush =
           activeWater &&
           state.streamPattern === 'fog' &&
-          ATTACK_POSITIONS[state.attackPosition].mode === 'exterior' &&
+          (reachStatus === 'exterior_transitional' || reachStatus === 'interior_transitional') &&
           (aId === state.waterTargetRoom || bId === state.waterTargetRoom);
 
         const kTemp = onBoostPath ? 0.28 : 0.17;
@@ -624,8 +767,6 @@ export function stepTrainingSimulation(state, dtSeconds) {
         const kSteam = fogPush ? 0.65 : 0.22;
         const kO2 = onBoostPath ? 0.32 : 0.2;
 
-        // Heat transfer across open door (including rapid cooling propagation during Transitional Attack!)
-        // When fire room drops sharply below adjacent room or cools down, adjacent rooms cool too!
         const tempShift = dTemp * kTemp * dt;
         if (aId === fireId) {
           next[aId].temp -= tempShift * 0.15;
@@ -638,8 +779,7 @@ export function stepTrainingSimulation(state, dtSeconds) {
           next[bId].temp += tempShift * 0.45;
         }
 
-        // Extra UL FSRI Transitional Attack cooling benefit: Straight Stream rapidly cools hot gases
-        // pulling thermal energy down across open connected rooms too!
+        // Straight-stream transitional attack (exterior or interior) cools hot gases across open doors too
         if (activeWater && state.streamPattern === 'straight' && state.waterTargetRoom === fireId) {
           if (aId === fireId && bP.temp > 100) {
             next[bId].temp -= (bP.temp - 95) * 0.18 * gpmPower * dt;
@@ -648,7 +788,6 @@ export function stepTrainingSimulation(state, dtSeconds) {
           }
         }
 
-        // Smoke transfer
         if (dSmoke > 0) {
           next[bId].smoke += dSmoke * kSmoke * dt;
           if (aId !== fireId) next[aId].smoke -= dSmoke * kSmoke * 0.25 * dt;
@@ -657,7 +796,6 @@ export function stepTrainingSimulation(state, dtSeconds) {
           if (bId !== fireId) next[bId].smoke -= -dSmoke * kSmoke * 0.25 * dt;
         }
 
-        // Steam transfer (significantly stronger if Fog Pattern pushes steam through interior doors!)
         if (dSteam > 0) {
           next[bId].steam += dSteam * kSteam * dt;
         } else if (dSteam < 0) {
@@ -667,7 +805,6 @@ export function stepTrainingSimulation(state, dtSeconds) {
         next[aId].oxygen -= dO2 * kO2 * 0.5 * dt;
         next[bId].oxygen += dO2 * kO2 * 0.5 * dt;
       } else {
-        // Closed interior door: UL FSRI protective barrier!
         const tLeak = dTemp * 0.004 * dt;
         if (dTemp > 0) {
           next[bId].temp += tLeak;
@@ -700,7 +837,7 @@ export function stepTrainingSimulation(state, dtSeconds) {
     }
   }
 
-  // 4. Passive cooling, steam condensation/dissipation, and clamping
+  // 4. Passive cooling, steam dissipation, and clamping
   for (const id of ROOM_IDS) {
     const isConnected = reachableRooms.has(id);
     const passiveCool =
@@ -716,7 +853,6 @@ export function stepTrainingSimulation(state, dtSeconds) {
 
     next[id].temp -= (next[id].temp - AMBIENT.temp) * passiveCool * dt;
 
-    // Steam naturally condenses & dissipates once water stops
     const steamDecay = activeWater && state.waterTargetRoom === id ? 0.14 : 0.34;
     next[id].steam -= next[id].steam * steamDecay * dt;
     if (next[id].steam < 0.4) next[id].steam = 0;
@@ -738,7 +874,33 @@ export function stepTrainingSimulation(state, dtSeconds) {
 
   state.rooms = next;
 
-  // 5. Update optional Trapped-Victim Tenability exposure
+  // 5. Update Interior Firefighter PPE / SCBA Tenability & Thermal Load
+  if (!state.crewRoom || state.crewRoom === 'outside' || !state.rooms[state.crewRoom]) {
+    state.crewThermalDose = clamp(state.crewThermalDose - 12 * dt, 0, 100);
+    state.crewCriticalAnnounced = false;
+  } else {
+    const cr = state.rooms[state.crewRoom];
+    if (state.flashoverActive && state.crewRoom === state.fireRoom) {
+      state.crewThermalDose += 35 * dt;
+    } else if (cr.temp >= 500) {
+      state.crewThermalDose += 18 * dt;
+    } else if (cr.temp >= 300 || (cr.steam >= 52 && cr.temp >= 180)) {
+      state.crewThermalDose += 6.5 * dt;
+    } else if (cr.temp < 250 && cr.steam < 45) {
+      state.crewThermalDose -= 4.5 * dt;
+    }
+    state.crewThermalDose = clamp(state.crewThermalDose, 0, 100);
+
+    const crewTen = getCrewTenability(state);
+    if (crewTen.level === 'danger' && !state.crewCriticalAnnounced) {
+      state.crewCriticalAlert = true;
+      state.crewCriticalAnnounced = true;
+    } else if (crewTen.level !== 'danger') {
+      state.crewCriticalAnnounced = false;
+    }
+  }
+
+  // 6. Update Optional Trapped-Victim Tenability exposure
   if (state.victimEnabled && state.victimRoom && state.rooms[state.victimRoom]) {
     const vr = state.rooms[state.victimRoom];
     if (vr.temp >= 280) {
@@ -748,7 +910,6 @@ export function stepTrainingSimulation(state, dtSeconds) {
     } else if (vr.temp >= 135 || vr.smoke >= 45) {
       state.victimExposure += 1.4 * dt;
     } else if (vr.temp < 115 && vr.smoke < 25 && vr.steam < 20) {
-      // Conditions stabilized/improved -> slow recovery of reversible stress indicator
       state.victimExposure -= 1.8 * dt;
     }
     state.victimExposure = clamp(state.victimExposure, 0, 100);

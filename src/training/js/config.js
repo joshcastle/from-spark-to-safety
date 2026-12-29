@@ -1,8 +1,8 @@
 /**
  * Fire Department Training Simulator — Tactical Fireground Configuration
  * Built on the 5-zone single-story floor plan with Side A/B/C/D orientation,
- * Engine 1 staging, exterior & interior nozzle positions, GPM tiers, and
- * 5 UL FSRI / NFPA 1700 training presets.
+ * Engine 51 staging, exterior & interior (transitional vs. direct) nozzle positions,
+ * GPM tiers, and 5 UL FSRI / NFPA 1700 training presets (including 70°F ignition start).
  */
 
 export const VIEWBOX = { width: 960, height: 640 };
@@ -25,7 +25,8 @@ export const ROOMS = {
     center: { x: 254, y: 157 },
     badgePos: { x: 254, y: 108 },
     firePos: { x: 344, y: 188 },
-    victimPos: { x: 162, y: 190 },
+    directCrewPos: { x: 254, y: 224 },
+    victimPos: { x: 158, y: 190 },
     primaryDoor: 'door_bedA',
     windowId: 'win_bedA',
   },
@@ -37,6 +38,7 @@ export const ROOMS = {
     center: { x: 639, y: 157 },
     badgePos: { x: 639, y: 108 },
     firePos: { x: 694, y: 190 },
+    directCrewPos: { x: 522, y: 218 },
     victimPos: { x: 548, y: 190 },
     primaryDoor: 'door_kitchen',
     windowId: 'win_kitchen',
@@ -49,6 +51,7 @@ export const ROOMS = {
     center: { x: 310, y: 392 },
     badgePos: { x: 310, y: 362 },
     firePos: { x: 424, y: 440 },
+    directCrewPos: { x: 318, y: 448 },
     victimPos: { x: 176, y: 442 },
     primaryDoor: 'door_front',
     windowId: 'win_living',
@@ -61,12 +64,14 @@ export const ROOMS = {
     center: { x: 695, y: 392 },
     badgePos: { x: 695, y: 362 },
     firePos: { x: 744, y: 440 },
+    directCrewPos: { x: 604, y: 432 },
     victimPos: { x: 642, y: 440 },
     primaryDoor: 'door_bedB',
     windowId: 'win_bedB',
   },
 };
 
+export const ENGINE_LABEL = 'ENGINE 51';
 export const ENGINE_POS = { x: 118, y: 584 };
 
 export const OPENINGS = {
@@ -190,18 +195,20 @@ export const GPM_OPTIONS = [
 ];
 
 /**
- * Tactical nozzle crew positions (Exterior Transitional vs. Interior Advance).
- * Each defines where the crew stands, the hose path from Engine 1, and which room/opening
- * the stream enters through.
+ * Tactical nozzle crew positions:
+ * - Exterior Transitional Attack (Side D Kitchen / Side B Living)
+ * - Interior Transitional Attack from non-involved Hallway through doorway into involved room
+ * - Interior Direct Attack advancing inside the involved fire room
  */
 export const ATTACK_POSITIONS = {
   ext_kitchen: {
     id: 'ext_kitchen',
     mode: 'exterior',
+    attackType: 'exterior_transitional',
     label: 'Ext: Side D (Kitchen)',
     shortLabel: 'Ext Side D',
     side: 'D',
-    pos: { x: 904, y: 156 },
+    pos: { x: 900, y: 156 },
     throughOpening: 'win_kitchen',
     targetRoom: 'kitchen',
     hoseRoute: [
@@ -213,10 +220,11 @@ export const ATTACK_POSITIONS = {
   ext_living: {
     id: 'ext_living',
     mode: 'exterior',
+    attackType: 'exterior_transitional',
     label: 'Ext: Side B (Living)',
-    shortLabel: 'Ext Side B-Liv',
+    shortLabel: 'Ext Side B',
     side: 'B',
-    pos: { x: 30, y: 390 },
+    pos: { x: 42, y: 390 },
     throughOpening: 'win_living',
     targetRoom: 'living',
     hoseRoute: [
@@ -225,25 +233,11 @@ export const ATTACK_POSITIONS = {
       { x: 30, y: 390 },
     ],
   },
-  ext_bedA: {
-    id: 'ext_bedA',
-    mode: 'exterior',
-    label: 'Ext: Side B (Bed A)',
-    shortLabel: 'Ext Side B-BedA',
-    side: 'B',
-    pos: { x: 30, y: 156 },
-    throughOpening: 'win_bedA',
-    targetRoom: 'bedroomA',
-    hoseRoute: [
-      { x: 76, y: 584 },
-      { x: 30, y: 584 },
-      { x: 30, y: 156 },
-    ],
-  },
   int_hall: {
     id: 'int_hall',
     mode: 'interior',
-    label: 'Int: Hallway Advance',
+    attackType: 'interior_transitional',
+    label: 'Int: Hall (Transitional)',
     shortLabel: 'Int Hallway',
     side: 'A',
     pos: { x: 290, y: 446 },
@@ -256,6 +250,18 @@ export const ATTACK_POSITIONS = {
       { x: 290, y: 446 },
     ],
   },
+  int_direct: {
+    id: 'int_direct',
+    mode: 'interior',
+    attackType: 'interior_direct',
+    label: 'Int: Direct Fire Room',
+    shortLabel: 'Int Direct',
+    side: 'A',
+    pos: { x: 522, y: 218 }, // dynamically positioned in active fireRoom
+    throughOpening: 'door_front',
+    targetRoom: null, // resolved dynamically to state.fireRoom
+    hoseRoute: [], // resolved dynamically from Engine 51 -> Entry -> Door -> fireRoom
+  },
 };
 
 export const ATTACK_POSITION_IDS = Object.keys(ATTACK_POSITIONS);
@@ -265,12 +271,39 @@ export const ATTACK_POSITION_IDS = Object.keys(ATTACK_POSITIONS);
  */
 export const TRAINING_PRESETS = [
   {
-    id: 'transitional_straight',
+    id: 'ignition_growth',
     number: 1,
-    shortTitle: 'Transitional Attack',
-    tag: 'Straight Stream',
+    shortTitle: 'Ignition to Flashover',
+    tag: '70°F Start',
+    startFromIgnition: true,
     description:
-      'UL FSRI Transitional Attack: Kitchen fire vented on Side D with an occupant in Bedroom A. Flow Straight Stream from Side D before entry — watch temperatures drop in BOTH rooms!',
+      'Starts at 70°F ambient room temperature! Watch fire grow from incipient ignition through smoke spread, flow-path development, and flashover — apply water at any stage.',
+    fireRoom: 'kitchen',
+    victimEnabled: true,
+    victimRoom: 'bedroomA',
+    attackPosition: 'ext_kitchen',
+    streamPattern: 'straight',
+    gpm: 185,
+    doorControl: false,
+    openings: {
+      door_kitchen: true,
+      door_bedA: true,
+      door_bedB: false,
+      door_front: false,
+      win_bedA: false,
+      win_kitchen: true,
+      win_living: false,
+      win_bedB: false,
+    },
+  },
+  {
+    id: 'transitional_straight',
+    number: 2,
+    shortTitle: 'Exterior Transitional',
+    tag: 'Straight vs Fog',
+    startFromIgnition: false,
+    description:
+      'Developed Kitchen fire vented on Side D. Flow Straight Stream from outside (crew stays SAFE) to cool Kitchen & Bedroom A, or switch to Fog to see steam push & air entrainment.',
     fireRoom: 'kitchen',
     victimEnabled: true,
     victimRoom: 'bedroomA',
@@ -296,30 +329,31 @@ export const TRAINING_PRESETS = [
     },
   },
   {
-    id: 'fog_vs_straight',
-    number: 2,
-    shortTitle: 'Straight vs. Fog Stream',
-    tag: 'Air Entrainment',
+    id: 'interior_trans_vs_direct',
+    number: 3,
+    shortTitle: 'Int Transitional vs Direct',
+    tag: 'Crew Tenability',
+    startFromIgnition: false,
     description:
-      'Compare Fog Pattern vs. Straight Stream from Side D! Flow Fog to see air entrainment & steam disruption push into open Bedroom A, then switch to Straight Stream.',
+      'Compare Interior Transitional (shooting from cooler uninvolved Hallway through Kitchen door) vs. advancing Direct into a 980°F fire room before cooling! Watch Firefighter PPE Tenability.',
     fireRoom: 'kitchen',
     victimEnabled: true,
-    victimRoom: 'bedroomA',
-    attackPosition: 'ext_kitchen',
-    streamPattern: 'fog',
+    victimRoom: 'bedroomB',
+    attackPosition: 'int_hall',
+    streamPattern: 'straight',
     gpm: 185,
-    doorControl: false,
-    initialFireState: { temp: 980, smoke: 95, oxygen: 86, fireIntensity: 0.94, fuelHeat: 92 },
+    doorControl: true,
+    initialFireState: { temp: 980, smoke: 94, oxygen: 84, fireIntensity: 0.94, fuelHeat: 92 },
     initialAdjacentState: {
-      living: { temp: 490, smoke: 76, oxygen: 80 },
-      bedroomA: { temp: 260, smoke: 52, oxygen: 84 },
-      bedroomB: { temp: 92, smoke: 0, oxygen: 99 },
+      living: { temp: 265, smoke: 46, oxygen: 88 },
+      bedroomA: { temp: 96, smoke: 0, oxygen: 99 },
+      bedroomB: { temp: 210, smoke: 40, oxygen: 86 },
     },
     openings: {
       door_kitchen: true,
-      door_bedA: true,
-      door_bedB: false,
-      door_front: false,
+      door_bedA: false,
+      door_bedB: true,
+      door_front: true,
       win_bedA: false,
       win_kitchen: true,
       win_living: false,
@@ -328,11 +362,12 @@ export const TRAINING_PRESETS = [
   },
   {
     id: 'vent_flashover',
-    number: 3,
+    number: 4,
     shortTitle: 'Vent-Before-Water Trap',
     tag: 'Flashover Risk',
+    startFromIgnition: false,
     description:
-      'Vent-Limited Living Room fire (low O₂, ~620°F). Open Side A Entry or Side B Window WITHOUT water to trigger ventilation-induced flashover — then Reset and coordinate water first!',
+      'Vent-Limited Living Room fire (low O₂, ~620°F). Open Side A Entry or Side B Window WITHOUT water to trigger ventilation-induced flashover — or check "Start at 70°F" to grow it from ignition!',
     fireRoom: 'living',
     victimEnabled: true,
     victimRoom: 'bedroomA',
@@ -358,53 +393,23 @@ export const TRAINING_PRESETS = [
     },
   },
   {
-    id: 'interior_door_control',
-    number: 4,
-    shortTitle: 'Interior & Door Control',
-    tag: 'Flow Control',
-    description:
-      'Interior attack advancing through Side A Entry into Living/Hall toward Kitchen fire. Toggle Door Control ON to choke intake air while flowing water through the open Kitchen doorway!',
-    fireRoom: 'kitchen',
-    victimEnabled: true,
-    victimRoom: 'bedroomB',
-    attackPosition: 'int_hall',
-    streamPattern: 'straight',
-    gpm: 185,
-    doorControl: false,
-    initialFireState: { temp: 940, smoke: 92, oxygen: 82, fireIntensity: 0.9, fuelHeat: 88 },
-    initialAdjacentState: {
-      living: { temp: 380, smoke: 62, oxygen: 88 },
-      bedroomA: { temp: 96, smoke: 0, oxygen: 99 },
-      bedroomB: { temp: 220, smoke: 44, oxygen: 86 },
-    },
-    openings: {
-      door_kitchen: true,
-      door_bedA: false,
-      door_bedB: true,
-      door_front: true,
-      win_bedA: false,
-      win_kitchen: true,
-      win_living: false,
-      win_bedB: false,
-    },
-  },
-  {
     id: 'reflash_overhaul',
     number: 5,
     shortTitle: 'Re-Flash & GPM Drill',
     tag: 'Knockdown',
+    startFromIgnition: false,
     description:
-      'Fully involved Living Room fire. Compare 125 vs. 250 GPM — shut off water early after initial gas cooling and watch deep-seated fuel RE-FLASH unless suppressed to 100% knockdown!',
+      'Fully involved Living Room fire. Compare 125 vs. 250 GPM — shut down water early after gas cooling to watch deep-seated fuel RE-FLASH unless suppressed to 100% knockdown!',
     fireRoom: 'living',
     victimEnabled: false,
     victimRoom: 'bedroomA',
-    attackPosition: 'int_hall',
+    attackPosition: 'int_direct',
     streamPattern: 'straight',
     gpm: 125,
     doorControl: true,
-    initialFireState: { temp: 1020, smoke: 96, oxygen: 84, fireIntensity: 0.96, fuelHeat: 96 },
+    initialFireState: { temp: 960, smoke: 95, oxygen: 84, fireIntensity: 0.94, fuelHeat: 96 },
     initialAdjacentState: {
-      kitchen: { temp: 490, smoke: 78, oxygen: 78 },
+      kitchen: { temp: 470, smoke: 74, oxygen: 78 },
       bedroomA: { temp: 98, smoke: 0, oxygen: 99 },
       bedroomB: { temp: 96, smoke: 0, oxygen: 99 },
     },

@@ -9,6 +9,7 @@
 
 import {
   ATTACK_POSITIONS,
+  ENGINE_LABEL,
   ENGINE_POS,
   OPENINGS,
   OPENING_IDS,
@@ -16,7 +17,7 @@ import {
   ROOM_IDS,
   VIEWBOX,
 } from './config.js';
-import { clamp, getTacticalRoomStatus, getVictimTenability } from './physics.js';
+import { clamp, getCrewTenability, getTacticalRoomStatus, getVictimTenability } from './physics.js';
 
 const SVG_NS = 'http://www.w3.org/2000/svg';
 
@@ -215,7 +216,7 @@ export class TacticalFloorPlanRenderer {
           'font-weight': 900,
           'letter-spacing': '0.06em',
         },
-        'ENGINE 1'
+        ENGINE_LABEL
       )
     );
     eng.appendChild(
@@ -553,11 +554,11 @@ export class TacticalFloorPlanRenderer {
     );
     this.crewGroup.appendChild(svgEl('rect', { x: -4, y: -6, width: 8, height: 8, rx: 1.5, fill: '#facc15' }));
     this.crewLabelBg = svgEl('rect', {
-      x: -48,
+      x: -56,
       y: 24,
-      width: 96,
-      height: 21,
-      rx: 10.5,
+      width: 112,
+      height: 22,
+      rx: 11,
       fill: '#0f172a',
       stroke: '#facc15',
       'stroke-width': 1.8,
@@ -566,10 +567,10 @@ export class TacticalFloorPlanRenderer {
       'text',
       {
         x: 0,
-        y: 38.5,
+        y: 39,
         'text-anchor': 'middle',
         fill: '#fef08a',
-        'font-size': 11,
+        'font-size': 10.8,
         'font-weight': 900,
       },
       'NOZZLE • 185'
@@ -1048,27 +1049,49 @@ export class TacticalFloorPlanRenderer {
       this.victimGroup.setAttribute('opacity', '0');
     }
 
-    // 5. Routed Supply Hoseline & Attack Crew Marker
-    const posMeta = ATTACK_POSITIONS[state.attackPosition];
-    if (posMeta) {
-      const d = posMeta.hoseRoute.map((pt, idx) => `${idx === 0 ? 'M' : 'L'} ${pt.x} ${pt.y}`).join(' ');
+    // 5. Routed Supply Hoseline from Engine 51 & Live Crew PPE Tenability Marker
+    const hosePts = state.crewHoseRoute && state.crewHoseRoute.length >= 2
+      ? state.crewHoseRoute
+      : ATTACK_POSITIONS[state.attackPosition]?.hoseRoute || [];
+
+    if (hosePts.length >= 2) {
+      const d = hosePts.map((pt, idx) => `${idx === 0 ? 'M' : 'L'} ${pt.x} ${pt.y}`).join(' ');
       this.hoselineShadow.setAttribute('d', d);
       this.hoselinePath.setAttribute('d', d);
       this.hoselinePath.setAttribute('stroke', state.waterFlowing ? '#38bdf8' : '#eab308');
+    }
 
-      // Offset crew label cleanly inward when on Side B/D edges so it never clips outside viewBox!
-      let crewX = posMeta.pos.x;
-      let crewY = posMeta.pos.y;
-      if (posMeta.side === 'B') crewX = 42;
-      if (posMeta.side === 'D') crewX = 900;
+    const cPos = state.crewPos || ATTACK_POSITIONS[state.attackPosition]?.pos || { x: 290, y: 552 };
+    const crewX = clamp(cPos.x, 58, VIEWBOX.width - 58);
+    const crewY = clamp(cPos.y, 44, VIEWBOX.height - 52);
+    const crewTen = getCrewTenability(state);
 
-      this.crewGroup.setAttribute('transform', `translate(${crewX}, ${crewY})`);
-      this.crewRing.setAttribute('stroke', state.waterFlowing ? '#38bdf8' : '#facc15');
-      this.crewLabelBg.setAttribute('stroke', state.waterFlowing ? '#38bdf8' : '#facc15');
-      this.crewLabelText.setAttribute('fill', state.waterFlowing ? '#bae6fd' : '#fef08a');
-      this.crewLabelText.textContent = state.waterFlowing
-        ? `💧 ${state.gpm} GPM`
-        : `NOZZLE • ${state.gpm}`;
+    this.crewGroup.setAttribute('transform', `translate(${crewX}, ${crewY})`);
+
+    if (crewTen.isInterior && crewTen.level === 'danger') {
+      this.crewRing.setAttribute('stroke', '#ef4444');
+      this.crewLabelBg.setAttribute('fill', 'rgba(127, 29, 29, 0.96)');
+      this.crewLabelBg.setAttribute('stroke', '#ef4444');
+      this.crewLabelText.setAttribute('fill', '#fee2e2');
+      this.crewLabelText.textContent = `🚨 FF CRITICAL!`;
+    } else if (crewTen.isInterior && crewTen.level === 'caution') {
+      this.crewRing.setAttribute('stroke', '#f59e0b');
+      this.crewLabelBg.setAttribute('fill', 'rgba(120, 53, 15, 0.95)');
+      this.crewLabelBg.setAttribute('stroke', '#f59e0b');
+      this.crewLabelText.setAttribute('fill', '#fef3c7');
+      this.crewLabelText.textContent = `⚠️ ${crewTen.label}`;
+    } else if (state.waterFlowing) {
+      this.crewRing.setAttribute('stroke', '#38bdf8');
+      this.crewLabelBg.setAttribute('fill', '#082f49');
+      this.crewLabelBg.setAttribute('stroke', '#38bdf8');
+      this.crewLabelText.setAttribute('fill', '#bae6fd');
+      this.crewLabelText.textContent = `💧 ${state.gpm} GPM`;
+    } else {
+      this.crewRing.setAttribute('stroke', crewTen.isInterior ? '#10b981' : '#facc15');
+      this.crewLabelBg.setAttribute('fill', '#0f172a');
+      this.crewLabelBg.setAttribute('stroke', crewTen.isInterior ? '#10b981' : '#facc15');
+      this.crewLabelText.setAttribute('fill', crewTen.isInterior ? '#d1fae5' : '#fef08a');
+      this.crewLabelText.textContent = crewTen.isInterior ? `FF SAFE • ${state.gpm}` : `ENG 51 • ${state.gpm}`;
     }
   }
 

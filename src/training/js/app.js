@@ -1,7 +1,8 @@
 /**
- * Tactical Command Controller for Fireground Water & Flow Path Trainer.
- * Coordinates UL FSRI presets, exterior/interior nozzle positioning, Straight vs. Fog
- * stream application, GPM flow rate, Door Control, Flashover/Re-flash alerts, and audio.
+ * Tactical Command Controller for Fireground Water & Flow Path Trainer (Engine 51).
+ * Coordinates 70°F ignition growth & developed fire presets, Exterior / Interior Transitional /
+ * Direct Fire Room positioning, Straight vs. Fog streams, GPM flow rate, Door Control,
+ * Firefighter PPE Tenability alerts, Flashover/Re-flash alerts, and Web Audio cues.
  */
 
 import { TacticalSoundEngine } from './audio.js';
@@ -16,7 +17,7 @@ import {
 import {
   computeFlowPaths,
   createTrainingState,
-  getTacticalRoomStatus,
+  getCrewTenability,
   getVictimTenability,
   stepTrainingSimulation,
   updateWaterReach,
@@ -31,7 +32,7 @@ function formatTime(seconds) {
 }
 
 function initTrainingApp() {
-  let state = createTrainingState('transitional_straight');
+  let state = createTrainingState('ignition_growth');
   const sound = new TacticalSoundEngine();
   let announcedExtinguished = false;
   let announcedFlashover = false;
@@ -68,16 +69,22 @@ function initTrainingApp() {
   const elTeleFireName = document.getElementById('tele-fire-name');
   const elTeleFireTemp = document.getElementById('tele-fire-temp');
   const elTeleFireSub = document.getElementById('tele-fire-sub');
-  const elTeleSecondCard = document.getElementById('tele-second-card');
-  const elTeleSecondLabel = document.getElementById('tele-second-label');
-  const elTeleSecondVal = document.getElementById('tele-second-val');
-  const elTeleSecondSub = document.getElementById('tele-second-sub');
+
+  const elTeleCrewCard = document.getElementById('tele-crew-card');
+  const elTeleCrewLabel = document.getElementById('tele-crew-label');
+  const elTeleCrewVal = document.getElementById('tele-crew-val');
+  const elTeleCrewSub = document.getElementById('tele-crew-sub');
+
+  const elVictimStatusBar = document.getElementById('victim-status-bar');
+  const elVictimBarLabel = document.getElementById('victim-bar-label');
+  const elVictimBarSteam = document.getElementById('victim-bar-steam');
 
   const elPresetList = document.getElementById('preset-list');
   const elAttackPosGrid = document.getElementById('attack-pos-grid');
   const elFireOriginGrid = document.getElementById('fire-origin-grid');
   const elOriginLockBadge = document.getElementById('origin-lock-badge');
 
+  const elChkIgnitionStart = document.getElementById('chk-ignition-start');
   const elChkVictim = document.getElementById('chk-victim');
   const elBtnVictimBedA = document.getElementById('btn-victim-bedA');
   const elBtnVictimBedB = document.getElementById('btn-victim-bedB');
@@ -139,10 +146,17 @@ function initTrainingApp() {
     state.fireRoom = roomId;
     for (const id of ROOM_IDS) {
       if (id === roomId) {
-        state.rooms[id].temp = Math.max(state.rooms[id].temp, 920);
-        state.rooms[id].smoke = Math.max(state.rooms[id].smoke, 90);
-        state.rooms[id].fireIntensity = 0.9;
-        state.rooms[id].fuelHeat = 90;
+        if (state.startFromIgnition) {
+          state.rooms[id].temp = 70;
+          state.rooms[id].smoke = 0;
+          state.rooms[id].fireIntensity = 0.16;
+          state.rooms[id].fuelHeat = 26;
+        } else {
+          state.rooms[id].temp = Math.max(state.rooms[id].temp, 920);
+          state.rooms[id].smoke = Math.max(state.rooms[id].smoke, 90);
+          state.rooms[id].fireIntensity = 0.9;
+          state.rooms[id].fuelHeat = 90;
+        }
       } else {
         state.rooms[id].fireIntensity = 0;
         state.rooms[id].fuelHeat = 0;
@@ -152,7 +166,7 @@ function initTrainingApp() {
     state.flowPaths = computeFlowPaths(state);
     updateWaterReach(state);
     sound.playClick();
-    setBanner(`🔥 Fire origin set to ${ROOMS[roomId].name}. Stage your crew and press Start.`, 'warn');
+    setBanner(`🔥 Fire origin set to ${ROOMS[roomId].name}. Stage Engine 51 crew and press Start.`, 'warn');
     syncUI();
   }
 
@@ -160,23 +174,33 @@ function initTrainingApp() {
     if (!ATTACK_POSITIONS[posId]) return;
     state.attackPosition = posId;
     const posMeta = ATTACK_POSITIONS[posId];
-
-    // If transitioning to Interior Hallway Advance while Side A Entry is closed, remind or note entry!
-    updateWaterReach(state);
+    const reach = updateWaterReach(state);
+    const crewTen = getCrewTenability(state);
     sound.playClick();
 
-    if (posMeta.mode === 'interior' && !state.openings.door_front) {
+    if (reach === 'blocked') {
       setBanner(
-        `🚒 Crew staged at ${posMeta.label}. Open Side A Entry Door (and consider Door Control) to advance & flow water.`,
+        `🚒 Engine 51 staged for ${posMeta.label}. Open ${state.waterBlockedReason} on the map to advance & flow water.`,
         'info'
       );
-    } else if (posMeta.mode === 'exterior' && !state.openings[posMeta.throughOpening]) {
+    } else if (crewTen.isInterior && crewTen.level === 'danger') {
+      sound.playHazardAlert();
       setBanner(
-        `🚒 Crew staged at ${posMeta.label}. Open ${OPENINGS[posMeta.throughOpening].label} on the map to flow exterior water.`,
-        'info'
+        `🚨 WARNING! Engine 51 advanced directly into ${crewTen.roomName} at ${crewTen.temp}°F — exceeds PPE/SCBA limits! Cool from Hallway or Exterior first!`,
+        'danger'
+      );
+    } else if (posId === 'int_hall' && state.fireRoom !== 'living') {
+      setBanner(
+        `🚒 Engine 51 in uninvolved Hallway (${crewTen.temp}°F) for Interior Transitional Attack through the doorway into ${ROOMS[state.fireRoom].name}.`,
+        'safe'
+      );
+    } else if (posId === 'int_direct') {
+      setBanner(
+        `🚒 Engine 51 advanced DIRECT into ${ROOMS[state.fireRoom].name} (${crewTen.temp}°F) for direct seat-of-fire knockdown & overhaul.`,
+        crewTen.level === 'caution' ? 'warn' : 'info'
       );
     } else {
-      setBanner(`🚒 Attack crew positioned at ${posMeta.label}. Ready to flow ${state.gpm} GPM!`, 'info');
+      setBanner(`🚒 Engine 51 crew positioned at ${posMeta.label} (${crewTen.label}).`, 'info');
     }
 
     syncUI();
@@ -188,35 +212,40 @@ function initTrainingApp() {
       const posMeta = ATTACK_POSITIONS[state.attackPosition];
       if (reach === 'blocked') {
         sound.playHazardAlert();
-        const blocker = OPENINGS[posMeta.throughOpening].label;
         setBanner(
-          `🚫 Stream blocked! Open ${blocker} on the map first before flowing water from ${posMeta.label}.`,
+          `🚫 Stream blocked! Open ${state.waterBlockedReason} on the map first before flowing water from ${posMeta.label}.`,
           'warn'
         );
         syncUI();
         return;
       }
 
-      // Auto-start simulation if officer presses Apply Water from paused t=0
       if (!state.running) {
         state.running = true;
       }
       state.waterFlowing = true;
       sound.setWaterFlowSound(true, state.streamPattern === 'fog');
 
-      if (state.streamPattern === 'fog' && posMeta.mode === 'exterior') {
+      if (reach === 'interior_transitional') {
         setBanner(
-          `💧 Flowing ${state.gpm} GPM FOG PATTERN from ${posMeta.label} — watch air entrainment & steam expansion push into open rooms!`,
-          'warn'
+          state.streamPattern === 'straight'
+            ? `💧 Engine 51 flowing ${state.gpm} GPM Interior Transitional Straight Stream from Hallway into ${ROOMS[state.fireRoom].name} — cooling gas layer before direct advance!`
+            : `💧 Engine 51 flowing ${state.gpm} GPM FOG from Hallway doorway — watch steam blowback into the crew's hallway!`,
+          state.streamPattern === 'straight' ? 'safe' : 'warn'
         );
-      } else if (state.streamPattern === 'straight' && posMeta.mode === 'exterior') {
+      } else if (reach === 'direct') {
         setBanner(
-          `💧 Flowing ${state.gpm} GPM STRAIGHT STREAM (Transitional Attack) — rapid cooling with minimal thermal-layer disruption!`,
+          `💧 Engine 51 flowing ${state.gpm} GPM DIRECT ATTACK inside ${ROOMS[state.fireRoom].name} — maximum seat knockdown & overhaul!`,
           'safe'
+        );
+      } else if (state.streamPattern === 'fog' && posMeta.mode === 'exterior') {
+        setBanner(
+          `💧 Flowing ${state.gpm} GPM FOG PATTERN from ${posMeta.label} — watch air entrainment & steam push into open rooms!`,
+          'warn'
         );
       } else {
         setBanner(
-          `💧 Flowing ${state.gpm} GPM ${state.streamPattern === 'straight' ? 'STRAIGHT STREAM' : 'FOG PATTERN'} from ${posMeta.label}!`,
+          `💧 Engine 51 flowing ${state.gpm} GPM Straight Stream (Exterior Transitional) — rapid cooling with zero crew heat exposure!`,
           'safe'
         );
       }
@@ -227,11 +256,11 @@ function initTrainingApp() {
       if (!state.extinguished && state.rooms[state.fireRoom].fuelHeat > 22) {
         const kd = Math.round(100 - state.rooms[state.fireRoom].fuelHeat);
         setBanner(
-          `🛑 Line shut down at ${kd}% knockdown — watch closely for RE-FLASH from remaining deep-seated fuel heat!`,
+          `🛑 Line shut down at ${kd}% knockdown — watch for RE-FLASH from remaining deep-seated fuel heat!`,
           'warn'
         );
       } else {
-        setBanner('🛑 Hoseline shut down.', 'info');
+        setBanner('🛑 Engine 51 hoseline shut down.', 'info');
       }
     }
     syncUI();
@@ -246,8 +275,8 @@ function initTrainingApp() {
     }
     setBanner(
       pattern === 'straight'
-        ? '🎯 Straight Stream selected: deep reach, minimal air entrainment, preserves thermal balance.'
-        : '🌫️ Fog Pattern selected: wide cone entrains outside air, increases steam expansion & disrupts thermal layer.',
+        ? '🎯 Straight Stream selected: deep reach, minimal air entrainment, preserves thermal layer.'
+        : '🌫️ Fog Pattern selected: entrains air, heavy steam expansion & hallway blowback risk.',
       pattern === 'straight' ? 'safe' : 'warn'
     );
     syncUI();
@@ -256,7 +285,7 @@ function initTrainingApp() {
   function setGpm(gpm) {
     state.gpm = gpm;
     sound.playClick();
-    setBanner(`🔧 Nozzle flow rate set to ${gpm} GPM.`, 'info');
+    setBanner(`🔧 Engine 51 nozzle flow rate set to ${gpm} GPM.`, 'info');
     syncUI();
   }
 
@@ -278,15 +307,19 @@ function initTrainingApp() {
     syncUI();
   }
 
-  function loadPreset(presetId) {
+  function loadPreset(presetId, overrideIgnition = undefined) {
     const prevSpeed = state.speed;
-    state = createTrainingState(presetId);
+    state = createTrainingState(presetId, overrideIgnition !== undefined ? { startFromIgnition: overrideIgnition } : {});
     state.speed = prevSpeed;
     announcedExtinguished = false;
     announcedFlashover = false;
     sound.setWaterFlowSound(false);
     sound.playClick();
     syncUI();
+  }
+
+  function resetCurrentPreset() {
+    loadPreset(state.presetId, state.startFromIgnition);
   }
 
   function togglePlayPause() {
@@ -301,7 +334,6 @@ function initTrainingApp() {
   }
 
   function buildStaticButtons() {
-    // 5 UL FSRI Training Presets
     elPresetList.innerHTML = '';
     for (const preset of TRAINING_PRESETS) {
       const btn = document.createElement('button');
@@ -320,7 +352,6 @@ function initTrainingApp() {
       elPresetList.appendChild(btn);
     }
 
-    // Attack Crew Positions
     elAttackPosGrid.innerHTML = '';
     for (const id of ATTACK_POSITION_IDS) {
       const pos = ATTACK_POSITIONS[id];
@@ -334,7 +365,6 @@ function initTrainingApp() {
       elAttackPosGrid.appendChild(btn);
     }
 
-    // Fire Origin Buttons
     elFireOriginGrid.innerHTML = '';
     for (const id of ROOM_IDS) {
       const btn = document.createElement('button');
@@ -349,7 +379,6 @@ function initTrainingApp() {
   }
 
   function syncUI() {
-    // Header controls
     elPlayIcon.textContent = state.running ? '⏸' : '▶';
     elPlayLabel.textContent = state.running ? 'Pause' : state.elapsed > 0 ? 'Resume' : 'Start';
     elPlayPause.classList.toggle('is-running', state.running);
@@ -361,11 +390,9 @@ function initTrainingApp() {
     elAudioIcon.textContent = sound.enabled ? '🔊' : '🔇';
     elAudioLabel.textContent = sound.enabled ? 'Audio On' : 'Muted';
 
-    // Banner
     elBannerText.textContent = state.bannerText;
     elStageBanner.className = `stage-banner tone-${state.bannerTone}`;
 
-    // Nozzle Deck
     elBtnWater.setAttribute('aria-pressed', String(state.waterFlowing));
     elBtnWater.classList.toggle('flowing', state.waterFlowing);
     elWaterIcon.textContent = state.waterFlowing ? '🛑' : '💧';
@@ -381,7 +408,6 @@ function initTrainingApp() {
     elBtnDoorControl.setAttribute('aria-pressed', String(state.doorControl));
     elDoorCtrlLabel.textContent = state.doorControl ? '🛡️ Door Control: ON' : '🛡️ Door Control: OFF';
 
-    // Presets & Attack Position highlights
     for (const btn of elPresetList.querySelectorAll('.preset-btn')) {
       btn.classList.toggle('active', btn.dataset.presetId === state.presetId);
     }
@@ -389,7 +415,6 @@ function initTrainingApp() {
       btn.classList.toggle('active-crew', btn.dataset.posId === state.attackPosition);
     }
 
-    // Fire origin lock state
     const locked = isOriginLocked();
     elOriginLockBadge.classList.toggle('hidden', !locked);
     for (const btn of elFireOriginGrid.querySelectorAll('.tac-pill')) {
@@ -397,14 +422,14 @@ function initTrainingApp() {
       btn.disabled = locked;
     }
 
-    // Victim toggle & room choice
+    elChkIgnitionStart.checked = state.startFromIgnition;
     elChkVictim.checked = state.victimEnabled;
     elBtnVictimBedA.classList.toggle('active', state.victimRoom === 'bedroomA');
     elBtnVictimBedB.classList.toggle('active', state.victimRoom === 'bedroomB');
     elBtnVictimBedA.disabled = !state.victimEnabled;
     elBtnVictimBedB.disabled = !state.victimEnabled;
 
-    // Telemetry Strip
+    // Telemetry Card 1: Fire Room
     const fState = state.rooms[state.fireRoom];
     const kd = state.extinguished ? 100 : Math.round(100 - fState.fuelHeat);
     elTeleFireName.textContent = ROOMS[state.fireRoom].shortName;
@@ -414,20 +439,21 @@ function initTrainingApp() {
       : `KD ${kd}% • ${Math.round(state.totalGallons)} gal`;
     elTeleFireCard.classList.toggle('extinguished', state.extinguished);
 
+    // Telemetry Card 2: Interior Firefighter PPE Tenability
+    const crewTen = getCrewTenability(state);
+    elTeleCrewLabel.textContent = `🧑‍🚒 Crew • ${crewTen.roomName}`;
+    elTeleCrewVal.textContent = crewTen.label;
+    elTeleCrewSub.textContent = `${crewTen.temp}°F • PPE Load ${crewTen.dose}%`;
+    elTeleCrewCard.className = `tele-card tele-crew status-${crewTen.level}`;
+
+    // Compact Victim Tenability Strip
+    elVictimStatusBar.classList.toggle('hidden', !state.victimEnabled);
     if (state.victimEnabled && state.rooms[state.victimRoom]) {
       const vr = state.rooms[state.victimRoom];
-      const ten = getVictimTenability(state);
-      elTeleSecondLabel.textContent = `👤 Victim • ${ROOMS[state.victimRoom].shortName}`;
-      elTeleSecondVal.textContent = `${Math.round(vr.temp)}°F`;
-      elTeleSecondSub.textContent = `${ten.label} • Steam ${Math.round(vr.steam)}%`;
-      elTeleSecondCard.className = `tele-card tele-second status-${ten.level}`;
-    } else {
-      const fStatus = getTacticalRoomStatus(fState, true, state.extinguished);
-      const tone = fStatus.level === 'flashover' || fStatus.level === 'danger' ? 'danger' : fStatus.level;
-      elTeleSecondLabel.textContent = '⚡ Flashover / Air';
-      elTeleSecondVal.textContent = fStatus.label;
-      elTeleSecondSub.textContent = `O₂ ${Math.round(fState.oxygen)}% • Steam ${Math.round(fState.steam)}%`;
-      elTeleSecondCard.className = `tele-card tele-second status-${tone}`;
+      const vTen = getVictimTenability(state);
+      elVictimStatusBar.className = `victim-status-bar status-${vTen.level}`;
+      elVictimBarLabel.innerHTML = `👤 Victim (${ROOMS[state.victimRoom].shortName}): <strong>${Math.round(vr.temp)}°F • ${vTen.label}</strong>`;
+      elVictimBarSteam.textContent = `Steam ${Math.round(vr.steam)}%`;
     }
 
     renderer.updateSvg(state);
@@ -435,7 +461,7 @@ function initTrainingApp() {
 
   // Event Listeners
   elPlayPause.addEventListener('click', togglePlayPause);
-  elReset.addEventListener('click', () => loadPreset(state.presetId));
+  elReset.addEventListener('click', resetCurrentPreset);
   elSpeed1x.addEventListener('click', () => {
     state.speed = 1;
     sound.playClick();
@@ -462,6 +488,11 @@ function initTrainingApp() {
   }
   elBtnDoorControl.addEventListener('click', toggleDoorControl);
 
+  elChkIgnitionStart.addEventListener('change', () => {
+    // Switching "Start at 70°F (Ignition)" immediately resets current scenario with the selected mode
+    loadPreset(state.presetId, elChkIgnitionStart.checked);
+  });
+
   elChkVictim.addEventListener('change', () => {
     state.victimEnabled = elChkVictim.checked;
     sound.playClick();
@@ -480,7 +511,7 @@ function initTrainingApp() {
     syncUI();
   });
 
-  // Training Officer Keyboard Shortcuts
+  // Keyboard Shortcuts
   window.addEventListener('keydown', (evt) => {
     if (evt.target && ['INPUT', 'TEXTAREA', 'SELECT'].includes(evt.target.tagName)) return;
     if (evt.metaKey || evt.ctrlKey || evt.altKey) return;
@@ -495,7 +526,7 @@ function initTrainingApp() {
     } else if (evt.key === 'd' || evt.key === 'D') {
       toggleDoorControl();
     } else if (evt.key === 'r' || evt.key === 'R') {
-      loadPreset(state.presetId);
+      resetCurrentPreset();
     } else if (evt.key === 'm' || evt.key === 'M') {
       elAudioToggle.click();
     } else if (['1', '2', '3', '4', '5'].includes(evt.key)) {
@@ -506,7 +537,6 @@ function initTrainingApp() {
 
   window.addEventListener('resize', () => renderer.resizeCanvas());
 
-  // Main Fixed-Step Simulation & 60fps Canvas Render Loop
   let lastFrameTs = performance.now();
   let simAcc = 0;
   const FIXED_STEP = 0.125;
@@ -525,13 +555,19 @@ function initTrainingApp() {
       }
 
       if (stepped) {
-        // Automatic tactical event announcements!
         if (state.extinguished && !announcedExtinguished) {
           announcedExtinguished = true;
           sound.playKnockdownConfirm();
           setBanner(
-            `✓ FIRE EXTINGUISHED! 100% knockdown achieved using ${Math.round(state.totalGallons)} gallons — zero re-flash risk.`,
+            `✓ FIRE EXTINGUISHED! Engine 51 achieved 100% knockdown using ${Math.round(state.totalGallons)} gallons — zero re-flash risk.`,
             'safe'
+          );
+        } else if (state.crewCriticalAlert) {
+          const crewTen = getCrewTenability(state);
+          sound.playHazardAlert();
+          setBanner(
+            `🚨 CREW TENABILITY CRITICAL! ${crewTen.roomName} at ${crewTen.temp}°F exceeds structural PPE/SCBA thermal limits — apply water or withdraw!`,
+            'danger'
           );
         } else if (state.reflashAlert) {
           sound.playHazardAlert();
@@ -548,11 +584,10 @@ function initTrainingApp() {
           );
         }
 
-        // Stop water sound if stream got blocked mid-flow
         if (state.waterFlowing && state.waterReachStatus === 'blocked') {
           state.waterFlowing = false;
           sound.setWaterFlowSound(false);
-          setBanner('🚫 Opening closed in front of nozzle — hoseline flow halted.', 'warn');
+          setBanner(`🚫 ${state.waterBlockedReason} closed in front of Engine 51 crew — hoseline flow halted.`, 'warn');
         }
 
         syncUI();

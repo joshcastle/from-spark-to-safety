@@ -586,48 +586,86 @@ button:focus-visible,
   background: rgba(6, 78, 59, 0.32);
 }
 
-.tele-second.status-safe {
+.tele-crew.status-safe {
   border-color: rgba(16, 185, 129, 0.6);
   background: rgba(6, 78, 59, 0.32);
 }
 
-.tele-second.status-caution {
-  border-color: rgba(245, 158, 11, 0.7);
-  background: rgba(120, 53, 15, 0.34);
+.tele-crew.status-caution {
+  border-color: rgba(245, 158, 11, 0.72);
+  background: rgba(120, 53, 15, 0.36);
 }
 
-.tele-second.status-danger {
-  border-color: rgba(239, 68, 68, 0.78);
-  background: rgba(127, 29, 29, 0.42);
+.tele-crew.status-danger {
+  border-color: rgba(239, 68, 68, 0.85);
+  background: rgba(127, 29, 29, 0.48);
 }
 
 .tele-label {
-  font-size: 0.72rem;
+  font-size: 0.71rem;
   font-weight: 800;
   color: var(--text-secondary);
   white-space: nowrap;
 }
 
 .tele-val {
-  font-size: 1.36rem;
+  font-size: 1.24rem;
   font-weight: 900;
-  line-height: 1.1;
+  line-height: 1.12;
   font-variant-numeric: tabular-nums;
+  white-space: nowrap;
 }
 
 .tele-sub {
-  font-size: 0.7rem;
+  font-size: 0.69rem;
   font-weight: 700;
   color: var(--text-secondary);
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
 }
 
+.victim-status-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 5px 9px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--border-strong);
+  background: var(--bg-elevated);
+  font-size: 0.74rem;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+.victim-status-bar.status-safe {
+  border-color: rgba(16, 185, 129, 0.55);
+  background: rgba(6, 78, 59, 0.25);
+  color: #d1fae5;
+}
+
+.victim-status-bar.status-caution {
+  border-color: rgba(245, 158, 11, 0.65);
+  background: rgba(120, 53, 15, 0.3);
+  color: #fef3c7;
+}
+
+.victim-status-bar.status-danger {
+  border-color: rgba(239, 68, 68, 0.75);
+  background: rgba(127, 29, 29, 0.38);
+  color: #fee2e2;
+}
+
+.victim-bar-steam {
+  font-size: 0.7rem;
+  color: var(--text-secondary);
+}
+
 /* 5 Training Presets */
 .preset-grid {
   display: flex;
   flex-direction: column;
-  gap: 4.5px;
+  gap: 4px;
 }
 
 .preset-btn {
@@ -636,7 +674,7 @@ button:focus-visible,
   justify-content: space-between;
   gap: 6px;
   width: 100%;
-  padding: 6.5px 9px;
+  padding: 5.5px 8px;
   border-radius: var(--radius-sm);
   border: 1px solid var(--border-strong);
   background: var(--bg-elevated);
@@ -656,7 +694,7 @@ button:focus-visible,
 .preset-main {
   display: flex;
   align-items: center;
-  gap: 7px;
+  gap: 6px;
   min-width: 0;
 }
 
@@ -664,25 +702,25 @@ button:focus-visible,
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 21px;
-  height: 21px;
+  width: 20px;
+  height: 20px;
   border-radius: 5px;
   background: var(--bg-page);
   color: var(--accent-cyan);
-  font-size: 0.78rem;
+  font-size: 0.76rem;
   font-weight: 900;
   flex-shrink: 0;
 }
 
 .preset-title {
-  font-size: 0.85rem;
+  font-size: 0.82rem;
   font-weight: 800;
   color: var(--text-primary);
   white-space: nowrap;
 }
 
 .preset-tag {
-  font-size: 0.65rem;
+  font-size: 0.63rem;
   font-weight: 800;
   padding: 2px 6px;
   border-radius: 999px;
@@ -695,7 +733,7 @@ button:focus-visible,
 .btn-grid-2 {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 5px;
+  gap: 4.5px;
 }
 
 .btn-grid-4 {
@@ -705,11 +743,11 @@ button:focus-visible,
 }
 
 .tac-pill {
-  padding: 6px 6px;
+  padding: 5.5px 5px;
   border-radius: var(--radius-sm);
   border: 1px solid var(--border-strong);
   background: var(--bg-elevated);
-  font-size: 0.78rem;
+  font-size: 0.76rem;
   font-weight: 700;
   color: var(--text-secondary);
   white-space: nowrap;
@@ -743,12 +781,41 @@ button:focus-visible,
 }
 
 .lock-badge {
-  font-size: 0.68rem;
+  font-size: 0.66rem;
   font-weight: 800;
-  padding: 2px 7px;
+  padding: 2px 6px;
   border-radius: 999px;
   background: rgba(30, 41, 59, 0.9);
   border: 1px solid var(--border-strong);
+  color: var(--text-muted);
+}
+
+.options-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 4.5px;
+}
+
+.option-row {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  padding: 5px 8px;
+  border-radius: var(--radius-sm);
+  background: var(--bg-page);
+  border: 1px solid var(--border-subtle);
+  font-size: 0.75rem;
+  cursor: pointer;
+}
+
+.option-row input {
+  width: 15px;
+  height: 15px;
+  accent-color: var(--accent-cyan);
+  flex-shrink: 0;
+}
+
+.option-row small {
   color: var(--text-muted);
 }
 
@@ -758,7 +825,7 @@ button:focus-visible,
   align-items: center;
   justify-content: space-between;
   gap: 8px;
-  padding: 6px 8px;
+  padding: 5px 8px;
   border-radius: var(--radius-sm);
   background: var(--bg-page);
   border: 1px solid var(--border-subtle);

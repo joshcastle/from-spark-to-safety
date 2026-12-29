@@ -118,17 +118,24 @@
 
       <!-- Right Column: Compact Tactical Telemetry & Presets Panel -->
       <aside class="control-panel" aria-label="Training scenarios and tactical telemetry">
-        <!-- Live Telemetry Strip -->
-        <section class="panel-section telemetry-strip" aria-label="Live fireground telemetry">
-          <div class="tele-card tele-fire" id="tele-fire-card">
-            <span class="tele-label">🔥 <span id="tele-fire-name">Kitchen</span></span>
-            <strong id="tele-fire-temp" class="tele-val">960°F</strong>
-            <span id="tele-fire-sub" class="tele-sub">KD 10% • 0 gal</span>
+        <!-- Live Telemetry Strip: Fire Room + Interior Crew Tenability -->
+        <section class="panel-section" aria-label="Live fireground telemetry">
+          <div class="telemetry-strip">
+            <div class="tele-card tele-fire" id="tele-fire-card">
+              <span class="tele-label">🔥 <span id="tele-fire-name">Kitchen</span></span>
+              <strong id="tele-fire-temp" class="tele-val">70°F</strong>
+              <span id="tele-fire-sub" class="tele-sub">KD 0% • 0 gal</span>
+            </div>
+            <div class="tele-card tele-crew status-safe" id="tele-crew-card">
+              <span class="tele-label" id="tele-crew-label">🧑‍🚒 Crew • Exterior</span>
+              <strong id="tele-crew-val" class="tele-val">SAFE (EXT)</strong>
+              <span id="tele-crew-sub" class="tele-sub">70°F • PPE 0%</span>
+            </div>
           </div>
-          <div class="tele-card tele-second status-caution" id="tele-second-card">
-            <span class="tele-label" id="tele-second-label">👤 Victim • Bed A</span>
-            <strong id="tele-second-val" class="tele-val">245°F</strong>
-            <span id="tele-second-sub" class="tele-sub">DEGRADING</span>
+
+          <div id="victim-status-bar" class="victim-status-bar status-safe">
+            <span id="victim-bar-label">👤 Victim (Bed A): <strong>70°F • TENABLE</strong></span>
+            <span id="victim-bar-steam" class="victim-bar-steam">Steam 0%</span>
           </div>
         </section>
 
@@ -138,13 +145,13 @@
           <div id="preset-list" class="preset-grid"></div>
         </section>
 
-        <!-- Attack Crew Positioning (live-switchable for Transitional -> Interior!) -->
+        <!-- Attack Crew Positioning (live-switchable: Exterior / Interior Transitional / Direct) -->
         <section class="panel-section">
-          <h2 class="panel-heading">Attack Crew Position <span class="heading-note">(Live Switchable)</span></h2>
+          <h2 class="panel-heading">Engine 51 Crew Position <span class="heading-note">(Live Switchable)</span></h2>
           <div id="attack-pos-grid" class="btn-grid-2"></div>
         </section>
 
-        <!-- Pre-Start Fire Origin + Optional Victim Tenability Toggle -->
+        <!-- Pre-Start Fire Origin + Ignition Start & Victim Tenability Toggles -->
         <section class="panel-section">
           <div class="heading-row">
             <h2 class="panel-heading">Fire Origin</h2>
@@ -152,14 +159,21 @@
           </div>
           <div id="fire-origin-grid" class="btn-grid-4"></div>
 
-          <div class="victim-row">
-            <label class="victim-toggle" for="chk-victim">
-              <input id="chk-victim" type="checkbox" checked />
-              <span><strong>Victim Tenability</strong> <small>(UL FSRI)</small></span>
+          <div class="options-stack">
+            <label class="option-row" for="chk-ignition-start">
+              <input id="chk-ignition-start" type="checkbox" checked />
+              <span><strong>Start at 70°F (Ignition)</strong> <small>— watch fire grow on Reset</small></span>
             </label>
-            <div class="mini-segmented" role="group" aria-label="Victim location">
-              <button id="btn-victim-bedA" class="mini-seg active" type="button" data-room="bedroomA">Bed A</button>
-              <button id="btn-victim-bedB" class="mini-seg" type="button" data-room="bedroomB">Bed B</button>
+
+            <div class="victim-row">
+              <label class="victim-toggle" for="chk-victim">
+                <input id="chk-victim" type="checkbox" checked />
+                <span><strong>Victim Tenability</strong></span>
+              </label>
+              <div class="mini-segmented" role="group" aria-label="Victim location">
+                <button id="btn-victim-bedA" class="mini-seg active" type="button" data-room="bedroomA">Bed A</button>
+                <button id="btn-victim-bedB" class="mini-seg" type="button" data-room="bedroomB">Bed B</button>
+              </div>
             </div>
           </div>
         </section>
