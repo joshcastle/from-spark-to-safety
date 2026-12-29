@@ -6,6 +6,7 @@ import {
   createInitialState,
   evaluateEscapeExit,
   evaluateFeelDoor,
+  evaluateMoveToHallway,
   evaluateTogglePlayerDoor,
   getRoomStatus,
   stepSimulation,
@@ -120,4 +121,55 @@ test('Preset 4 (Safe Escape Path) Escape Challenge evaluates hot door, shield, a
   assert.equal(exitRes.tone, 'safe');
   assert.equal(state.playerEscaped, true);
   assert.equal(state.openings.win_bedA, true);
+});
+
+test('Same-bedroom fire: cool door allows moving to clear hallway and escaping out the Front Door', () => {
+  const state = createInitialState('safe_escape');
+  state.fireRoom = 'bedroomA';
+  state.playerRoom = 'bedroomA';
+  state.playerOriginRoom = 'bedroomA';
+  state.openings.door_bedA = false;
+  state.openings.door_front = false;
+
+  advanceSeconds(state, 6);
+
+  // Moving to hallway while door is closed should be blocked
+  const closedMove = evaluateMoveToHallway(state);
+  assert.equal(closedMove.moved, false);
+  assert.equal(closedMove.blocked, true);
+
+  // Feel door -> Living Room is still cool!
+  const feelRes = evaluateFeelDoor(state);
+  assert.equal(feelRes.hot, false);
+  assert.equal(feelRes.tone, 'safe');
+
+  // Open Bed A Door -> Move to Hallway succeeds!
+  const openRes = evaluateTogglePlayerDoor(state);
+  assert.equal(openRes.action, 'opened_cool');
+  const moveRes = evaluateMoveToHallway(state);
+  assert.equal(moveRes.moved, true);
+  assert.equal(state.playerRoom, 'living');
+  assert.equal(state.playerMovedThroughDoor, 'door_bedA');
+  assert.equal(state.playerStayLow, true);
+
+  // Now exit out Front Door to the Family Meeting Spot!
+  const exitRes = evaluateEscapeExit(state);
+  assert.equal(exitRes.escaped, true);
+  assert.equal(state.playerEscaped, true);
+  assert.equal(state.playerEscapeMethod, 'front_door');
+  assert.equal(state.openings.door_front, true);
+});
+
+test('Dangerous hallway blocks Move to Hallway and coaches kids to shut door and use Window', () => {
+  const state = createInitialState('safe_escape'); // fire in Living Room
+  advanceSeconds(state, 15);
+
+  // Open Bedroom A door into hot/smoky Living Room
+  state.openings.door_bedA = true;
+  const moveRes = evaluateMoveToHallway(state);
+
+  assert.equal(moveRes.moved, false);
+  assert.equal(moveRes.blocked, true);
+  assert.equal(moveRes.tone, 'danger');
+  assert.equal(state.playerRoom, 'bedroomA');
 });

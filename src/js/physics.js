@@ -37,6 +37,8 @@ export function createInitialState(presetId = 'nighttime_open') {
     speed: 1,
     fireRoom: preset.fireRoom,
     playerRoom: preset.playerRoom,
+    playerOriginRoom: preset.playerRoom,
+    playerMovedThroughDoor: null,
     playerEscaped: false,
     playerEscapeMethod: null,
     playerStayLow: false,
@@ -524,7 +526,75 @@ export function evaluateFeelDoor(state) {
   return {
     tone: 'safe',
     hot: false,
-    text: `❄️ COOL DOOR (${Math.round(adjState.temp)}°F in ${ROOMS[otherSide].shortName}). Still stay low and watch for smoke!`,
+    text: `❄️ COOL DOOR (${Math.round(adjState.temp)}°F in ${ROOMS[otherSide].shortName}). Open the door, stay low, and move to the hallway!`,
+  };
+}
+
+/**
+ * Evaluates moving from a side room (Bedroom A, Bedroom B, or Kitchen) through its
+ * open interior door into Living Room / Hallway so the player can escape out the Front Door.
+ * Blocks entry if the hallway is dangerously hot or smoky.
+ */
+export function evaluateMoveToHallway(state) {
+  if (state.playerEscaped) {
+    return {
+      tone: 'safe',
+      moved: false,
+      blocked: false,
+      text: 'You are already safe outside at the Family Meeting Spot!',
+    };
+  }
+
+  if (state.playerRoom === 'living') {
+    return {
+      tone: 'info',
+      moved: false,
+      blocked: false,
+      text: 'You are already in Living Room / Hall — head out the Front Door to the Meeting Spot!',
+    };
+  }
+
+  const roomMeta = ROOMS[state.playerRoom];
+  const doorId = roomMeta.primaryDoor;
+  const door = OPENINGS[doorId];
+
+  if (!state.openings[doorId]) {
+    return {
+      tone: 'warn',
+      moved: false,
+      blocked: true,
+      text: `🚪 ${door.label} is closed! Feel the door first, then open it to enter the hallway.`,
+    };
+  }
+
+  const hallState = state.rooms.living;
+  const hallDangerous =
+    hallState.temp >= 200 ||
+    hallState.smoke >= 45 ||
+    (state.fireRoom === 'living' && (hallState.temp >= 130 || hallState.smoke >= 25));
+
+  if (hallDangerous) {
+    return {
+      tone: 'danger',
+      moved: false,
+      blocked: true,
+      text: `🚫 TOO DANGEROUS! Living / Hall is ${Math.round(hallState.temp)}°F with ${Math.round(hallState.smoke)}% smoke — shut your door and use your Window!`,
+    };
+  }
+
+  // Safe to enter hallway!
+  if (!state.playerOriginRoom) {
+    state.playerOriginRoom = state.playerRoom;
+  }
+  state.playerMovedThroughDoor = doorId;
+  state.playerRoom = 'living';
+  state.playerStayLow = true;
+
+  return {
+    tone: 'safe',
+    moved: true,
+    blocked: false,
+    text: `🏃 Stay low! You moved into Living / Hall (${Math.round(hallState.temp)}°F) — now exit out the Front Door to the Meeting Spot!`,
   };
 }
 
@@ -576,7 +646,7 @@ export function evaluateTogglePlayerDoor(state) {
     return {
       tone: 'safe',
       action: 'opened_exit',
-      text: '🚪 Front Door is OPEN! Click "Use Window / Exit" to head out to the Meeting Spot!',
+      text: '🚪 Front Door is OPEN! Click "Exit Front Door" to get outside to the Meeting Spot!',
     };
   }
 
@@ -589,9 +659,9 @@ export function evaluateTogglePlayerDoor(state) {
   }
 
   return {
-    tone: 'info',
+    tone: 'safe',
     action: 'opened_cool',
-    text: `🚪 ${door.label} opened. ${ROOMS[otherSide].shortName} is clear — stay low!`,
+    text: `🚪 ${door.label} opened! ${ROOMS[otherSide].shortName} is clear — click "Move to Hallway" to head for the Front Door!`,
   };
 }
 
@@ -615,21 +685,30 @@ export function evaluateEscapeExit(state) {
 
   state.playerStayLow = true;
 
-  // Special case: in Living Room, prefer Front Door if unobstructed, otherwise Living Window
+  // In Living Room: escape out Front Door (or Living Window if Living Room itself is extreme heat)
   if (state.playerRoom === 'living') {
     if (state.fireRoom === 'living' && myRoomState.temp >= 400) {
       state.openings.win_living = true;
       state.playerEscapeMethod = 'window';
-    } else {
-      state.openings.door_front = true;
-      state.playerEscapeMethod = 'front_door';
+      state.playerEscaped = true;
+      state.flowPaths = computeFlowPaths(state);
+      return {
+        tone: 'safe',
+        escaped: true,
+        text: '🎉 SAFE AT THE MEETING SPOT! You stayed low and used the Living Room Window to get outside fast!',
+      };
     }
+
+    state.openings.door_front = true;
+    state.playerEscapeMethod = 'front_door';
     state.playerEscaped = true;
     state.flowPaths = computeFlowPaths(state);
     return {
       tone: 'safe',
       escaped: true,
-      text: '🎉 SAFE AT THE MEETING SPOT! You stayed low and got outside fast — never go back inside!',
+      text: state.playerMovedThroughDoor
+        ? '🎉 SAFE AT THE MEETING SPOT! You felt the door, saw the hallway was clear, stayed low, and escaped out the Front Door!'
+        : '🎉 SAFE AT THE MEETING SPOT! You stayed low and got out the Front Door fast — never go back inside!',
     };
   }
 

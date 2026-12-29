@@ -1030,12 +1030,28 @@ export class FloorPlanRenderer {
       this.playerLabelBg.setAttribute('stroke', '#10b981');
       this.playerLabelText.textContent = 'YOU • SAFE ✓';
 
-      // Show dashed escape route from origin room to Meeting Spot
+      // Show dashed escape route from origin room (through interior door if used) to Meeting Spot
       const roomMeta = ROOMS[state.playerRoom];
-      const pts =
-        state.playerRoom === 'living' && state.playerEscapeMethod === 'window'
-          ? roomMeta.windowEscapeRoute
-          : roomMeta.escapeRoute;
+      let pts;
+      if (
+        state.playerRoom === 'living' &&
+        state.playerEscapeMethod === 'front_door' &&
+        state.playerMovedThroughDoor &&
+        OPENINGS[state.playerMovedThroughDoor] &&
+        ROOMS[state.playerOriginRoom]
+      ) {
+        const originMeta = ROOMS[state.playerOriginRoom];
+        const viaDoor = OPENINGS[state.playerMovedThroughDoor];
+        pts = [
+          { ...originMeta.playerPos },
+          { x: viaDoor.x, y: viaDoor.y },
+          ...roomMeta.escapeRoute,
+        ];
+      } else if (state.playerRoom === 'living' && state.playerEscapeMethod === 'window') {
+        pts = roomMeta.windowEscapeRoute;
+      } else {
+        pts = roomMeta.escapeRoute;
+      }
       const d = pts.map((pt, idx) => `${idx === 0 ? 'M' : 'L'} ${pt.x} ${pt.y}`).join(' ');
       this.escapeRoutePath.setAttribute('d', d);
       this.escapeRoutePath.setAttribute('opacity', '0.95');

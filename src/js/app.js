@@ -11,6 +11,7 @@ import {
   createInitialState,
   evaluateEscapeExit,
   evaluateFeelDoor,
+  evaluateMoveToHallway,
   evaluateTogglePlayerDoor,
   getRoomStatus,
   stepSimulation,
@@ -46,10 +47,13 @@ function initApp() {
   const elBannerText = document.getElementById('banner-text');
 
   const elEscapeBar = document.getElementById('escape-bar');
+  const elEscapeActions = document.getElementById('escape-actions');
   const elEscapeHint = document.getElementById('escape-room-hint');
   const elBtnFeelDoor = document.getElementById('btn-feel-door');
   const elBtnToggleMyDoor = document.getElementById('btn-toggle-my-door');
   const elLabelToggleMyDoor = document.getElementById('label-toggle-my-door');
+  const elBtnMoveHallway = document.getElementById('btn-move-hallway');
+  const elLabelMoveHallway = document.getElementById('label-move-hallway');
   const elBtnUseExit = document.getElementById('btn-use-exit');
   const elLabelUseExit = document.getElementById('label-use-exit');
 
@@ -140,6 +144,8 @@ function initApp() {
   function setPlayerRoom(roomId) {
     if (isPlacementLocked() || !ROOMS[roomId]) return;
     state.playerRoom = roomId;
+    state.playerOriginRoom = roomId;
+    state.playerMovedThroughDoor = null;
     state.playerEscaped = false;
     state.playerEscapeMethod = null;
     state.playerStayLow = state.rooms[roomId].smoke >= 12;
@@ -243,18 +249,30 @@ function initApp() {
       const myMeta = ROOMS[state.playerRoom];
       const primaryDoor = OPENINGS[myMeta.primaryDoor];
       const doorIsOpen = Boolean(state.openings[myMeta.primaryDoor]);
+      const showMoveHallway = !state.playerEscaped && state.playerRoom !== 'living';
+
+      elBtnMoveHallway.classList.toggle('hidden', !showMoveHallway);
+      elEscapeActions.classList.toggle('has-4', showMoveHallway);
 
       if (state.playerEscaped) {
         elEscapeHint.textContent = '🎉 Safe outside at the Family Meeting Spot! Hit Reset to play again.';
         elLabelToggleMyDoor.textContent = 'Already Escaped!';
         elLabelUseExit.textContent = 'At Meeting Spot ✓';
+      } else if (state.playerRoom === 'living') {
+        elEscapeHint.textContent = 'You are in Living Room / Hall — head out the Front Door!';
+        elLabelToggleMyDoor.textContent = doorIsOpen ? 'Close Front Door' : 'Open Front Door';
+        elLabelUseExit.textContent = 'Exit Front Door';
       } else {
         elEscapeHint.textContent = `You are in ${myMeta.name} — vote on your next move!`;
         elLabelToggleMyDoor.textContent = doorIsOpen
           ? `Close ${primaryDoor.label}`
           : `Open ${primaryDoor.label}`;
-        elLabelUseExit.textContent =
-          state.playerRoom === 'living' ? 'Exit Front Door / Window' : `Escape Out ${OPENINGS[myMeta.escapeVent].label}`;
+        elBtnMoveHallway.disabled = !doorIsOpen;
+        elLabelMoveHallway.textContent = doorIsOpen ? 'Move to Hallway' : 'Move to Hallway';
+        elBtnMoveHallway.title = doorIsOpen
+          ? 'Stay low and move into Living Room / Hall toward the Front Door'
+          : `Open ${primaryDoor.label} first to enter the hallway`;
+        elLabelUseExit.textContent = `Use ${OPENINGS[myMeta.escapeVent].label}`;
       }
     }
 
@@ -389,6 +407,20 @@ function initApp() {
       sound.playDoorToggle(false);
     } else {
       sound.playDoorToggle(true);
+    }
+    setBanner(res.text, res.tone);
+    syncUI();
+  });
+
+  elBtnMoveHallway.addEventListener('click', () => {
+    if (!state.running && state.elapsed === 0) {
+      state.running = true;
+    }
+    const res = evaluateMoveToHallway(state);
+    if (res.blocked) {
+      sound.playHotWarning();
+    } else {
+      sound.playClick();
     }
     setBanner(res.text, res.tone);
     syncUI();

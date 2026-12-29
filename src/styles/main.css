@@ -439,29 +439,39 @@ button:focus-visible,
 .escape-actions {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 8px;
+  gap: 7px;
+}
+
+.escape-actions.has-4 {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
 }
 
 .btn-escape {
   display: flex;
   align-items: center;
   justify-content: center;
-  gap: 8px;
-  padding: 9px 10px;
+  gap: 6px;
+  padding: 9px 8px;
   border-radius: var(--radius-sm);
   border: 1.5px solid transparent;
-  font-size: 0.94rem;
+  font-size: 0.88rem;
   font-weight: 800;
   color: #ffffff;
-  transition: transform 0.1s ease, filter 0.14s ease;
+  white-space: nowrap;
+  transition: transform 0.1s ease, filter 0.14s ease, opacity 0.14s ease;
 }
 
-.btn-escape:hover {
+.btn-escape:hover:not(:disabled) {
   filter: brightness(1.14);
 }
 
-.btn-escape:active {
+.btn-escape:active:not(:disabled) {
   transform: translateY(1px);
+}
+
+.btn-escape:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
 }
 
 .btn-escape small {
@@ -469,8 +479,12 @@ button:focus-visible,
   opacity: 0.88;
 }
 
+.escape-actions.has-4 .btn-escape small {
+  display: none;
+}
+
 .esc-ico {
-  font-size: 1.15rem;
+  font-size: 1.08rem;
 }
 
 .btn-feel {
@@ -482,6 +496,12 @@ button:focus-visible,
   background: #1e293b;
   border-color: #fbbf24;
   color: #fef3c7;
+}
+
+.btn-hallway {
+  background: #0369a1;
+  border-color: #38bdf8;
+  color: #e0f2fe;
 }
 
 .btn-exit {
@@ -879,7 +899,8 @@ button:focus-visible,
     height: auto;
   }
 
-  .escape-actions {
+  .escape-actions,
+  .escape-actions.has-4 {
     grid-template-columns: 1fr;
   }
 
