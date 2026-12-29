@@ -1,0 +1,20 @@
+{
+  "name": "from-spark-to-safety",
+  "version": "2.0.0",
+  "description": "From Spark to Safety 2.0 — Interactive Smoke & Flow Path Simulator for KidzMash",
+  "type": "module",
+  "scripts": {
+    "build": "node scripts/build.mjs",
+    "test": "node --test tests/*.test.mjs",
+    "dev": "node scripts/build.mjs && npx --yes http-server dist -p 4173 -c-1"
+  },
+  "keywords": [
+    "fire-safety",
+    "flow-path",
+    "close-before-you-doze",
+    "kidzmash",
+    "education",
+    "simulator"
+  ],
+  "license": "MIT"
+}
