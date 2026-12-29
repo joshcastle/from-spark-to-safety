@@ -653,6 +653,25 @@ button:focus-visible,
   flex-shrink: 0;
 }
 
+.lock-badge {
+  font-size: 0.7rem;
+  font-weight: 800;
+  padding: 2px 7px;
+  border-radius: 999px;
+  background: rgba(30, 41, 59, 0.9);
+  border: 1px solid var(--border-strong);
+  color: var(--text-muted);
+}
+
+.hidden {
+  display: none !important;
+}
+
+.placement-locked .room-hit-area {
+  cursor: default;
+  pointer-events: none;
+}
+
 /* Room Selector Grids */
 .mini-segmented {
   display: inline-flex;
@@ -706,9 +725,14 @@ button:focus-visible,
   transition: background-color 0.12s ease, border-color 0.12s ease, color 0.12s ease;
 }
 
-.room-pill:hover {
+.room-pill:hover:not(:disabled) {
   background: var(--bg-hover);
   color: var(--text-primary);
+}
+
+.room-pill:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
 }
 
 .room-pill.active-fire {
@@ -721,6 +745,11 @@ button:focus-visible,
   background: #0c4a6e;
   border-color: var(--accent-cyan);
   color: #e0f2fe;
+}
+
+.room-pill.active-fire:disabled,
+.room-pill.active-player:disabled {
+  opacity: 0.85;
 }
 
 /* Quick Door Chips & Leak Toggle */

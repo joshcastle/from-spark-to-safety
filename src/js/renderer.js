@@ -53,6 +53,8 @@ export class FloorPlanRenderer {
 
     this.roomNodes = {};
     this.openingNodes = {};
+    this._lastOpeningStates = {};
+    this.roomHitGroup = null;
     this.smokeParticles = [];
     this.embers = [];
     this.animTime = 0;
@@ -308,8 +310,9 @@ export class FloorPlanRenderer {
     svg.setAttribute('viewBox', `0 0 ${VIEWBOX.width} ${VIEWBOX.height}`);
     svg.innerHTML = '';
 
-    // 1. Clickable room zones (subtle background hit areas for optional room click actions)
+    // 1. Clickable room zones (active only before simulation starts)
     const roomHitGroup = svgEl('g', { id: 'room-hit-areas' });
+    this.roomHitGroup = roomHitGroup;
     for (const id of ROOM_IDS) {
       const r = ROOMS[id].rect;
       const hit = svgEl('rect', {
@@ -591,8 +594,8 @@ export class FloorPlanRenderer {
 
     if (o.kind === 'door') {
       if (o.orientation === 'horizontal') {
-        // Generous clickable hit box
-        g.appendChild(svgEl('rect', { x: o.x - half - 10, y: o.y - 30, width: o.span + 20, height: 60, fill: 'transparent' }));
+        // Generous clickable hit box covering doorway + status pill
+        g.appendChild(svgEl('rect', { x: o.x - half - 14, y: o.y - 34, width: o.span + 28, height: 74, fill: 'transparent' }));
 
         if (!isOpen) {
           // CLOSED: Solid reinforced barrier + emerald shield aura & badge
@@ -983,9 +986,21 @@ export class FloorPlanRenderer {
       }
     }
 
-    // 2. Doors & Windows
+    // 1b. Disable room body click targets once simulation has started (only doors/windows stay interactive)
+    const isPlacementLocked = Boolean(state.running || state.elapsed > 0);
+    if (this.roomHitGroup) {
+      this.roomHitGroup.style.pointerEvents = isPlacementLocked ? 'none' : 'auto';
+    }
+    this.svgHud.classList.toggle('placement-locked', isPlacementLocked);
+
+    // 2. Doors & Windows — ONLY rebuild DOM when an opening's state actually changed
+    //    so in-flight mousedown->mouseup clicks are never interrupted by simulation ticks!
     for (const id of OPENING_IDS) {
-      this._renderOpening(id, Boolean(state.openings[id]));
+      const isOpen = Boolean(state.openings[id]);
+      if (this._lastOpeningStates[id] !== isOpen) {
+        this._lastOpeningStates[id] = isOpen;
+        this._renderOpening(id, isOpen);
+      }
     }
 
     // 3. Fire Origin Badge

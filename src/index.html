@@ -136,10 +136,11 @@
         </section>
 
         <!-- Fire Origin & Player Placement -->
-        <section class="panel-section">
+        <section class="panel-section" id="placement-section">
           <div class="heading-row">
             <h2 class="panel-heading">Place Fire &amp; Player</h2>
-            <div class="mini-segmented" role="group" aria-label="Map room click mode">
+            <span id="placement-lock-badge" class="lock-badge hidden">🔒 Reset to move</span>
+            <div id="map-click-mode-group" class="mini-segmented" role="group" aria-label="Map room click mode">
               <button id="btn-click-fire" class="mini-seg active" type="button" title="Clicking a room moves the Fire">Click: 🔥</button>
               <button id="btn-click-you" class="mini-seg" type="button" title="Clicking a room moves You">Click: 🧒</button>
             </div>

@@ -56,6 +56,8 @@ function initApp() {
   const elPresetList = document.getElementById('preset-list');
   const elFireRoomButtons = document.getElementById('fire-room-buttons');
   const elPlayerRoomButtons = document.getElementById('player-room-buttons');
+  const elPlacementLockBadge = document.getElementById('placement-lock-badge');
+  const elMapClickModeGroup = document.getElementById('map-click-mode-group');
   const elBtnClickFire = document.getElementById('btn-click-fire');
   const elBtnClickYou = document.getElementById('btn-click-you');
 
@@ -109,7 +111,12 @@ function initApp() {
     syncUI();
   }
 
+  function isPlacementLocked() {
+    return state.running || state.elapsed > 0;
+  }
+
   function handleRoomClick(roomId) {
+    if (isPlacementLocked()) return;
     if (mapClickMode === 'fire') {
       setFireOrigin(roomId);
     } else {
@@ -118,7 +125,7 @@ function initApp() {
   }
 
   function setFireOrigin(roomId) {
-    if (!ROOMS[roomId]) return;
+    if (isPlacementLocked() || !ROOMS[roomId]) return;
     state.fireRoom = roomId;
     for (const id of ROOM_IDS) {
       state.rooms[id].fireIntensity = id === roomId ? Math.max(0.28, state.rooms[id].fireIntensity) : 0;
@@ -131,7 +138,7 @@ function initApp() {
   }
 
   function setPlayerRoom(roomId) {
-    if (!ROOMS[roomId]) return;
+    if (isPlacementLocked() || !ROOMS[roomId]) return;
     state.playerRoom = roomId;
     state.playerEscaped = false;
     state.playerEscapeMethod = null;
@@ -265,17 +272,25 @@ function initApp() {
       btn.classList.toggle('active', btn.dataset.presetId === state.presetId);
     }
 
-    // Fire & Player room highlights
+    // Fire & Player room highlights + lock once simulation has started
+    const locked = isPlacementLocked();
+    elPlacementLockBadge.classList.toggle('hidden', !locked);
+    elMapClickModeGroup.classList.toggle('hidden', locked);
+
     for (const btn of elFireRoomButtons.querySelectorAll('.room-pill')) {
       btn.classList.toggle('active-fire', btn.dataset.roomId === state.fireRoom);
+      btn.disabled = locked;
     }
     for (const btn of elPlayerRoomButtons.querySelectorAll('.room-pill')) {
       btn.classList.toggle('active-player', !state.playerEscaped && btn.dataset.roomId === state.playerRoom);
+      btn.disabled = locked;
     }
 
     // Map click mode buttons
     elBtnClickFire.classList.toggle('active', mapClickMode === 'fire');
     elBtnClickYou.classList.toggle('active', mapClickMode === 'player');
+    elBtnClickFire.disabled = locked;
+    elBtnClickYou.disabled = locked;
 
     // Realistic leak checkbox
     elChkRealisticLeak.checked = state.realisticLeak;
